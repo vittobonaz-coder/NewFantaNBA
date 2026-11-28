@@ -149,6 +149,15 @@ build_number = 10001
 - **Verifica:** `python tools/prepara_build.py` stampa "versione X.Y.Z (build N)" oppure un ERRORE che dice cosa
   non torna.
 
+### 3.1-bis Scrivere le novità
+
+Crea `docs/novita/X.Y.Z.md` (esempio: `docs/novita/1.0.1.md`) con l'elenco delle novità, in parole per gli utenti.
+- **Cosa fa:** il workflow lo mette in cima al testo della release su GitHub, prima delle istruzioni di
+  installazione. Vale anche per i tag di prova (`v1.0.2-rc.1` usa `docs/novita/1.0.2.md`).
+- **Perché:** chi apre la pagina della release vede subito cosa cambia.
+- **Se te ne dimentichi:** la release esce lo stesso, solo con le istruzioni; nel run compare l'avviso "Manca
+  docs/novita/…". Puoi aggiungere le novità a mano: Releases → bozza → **Edit** → incolla in cima al testo.
+
 ### 3.2 Prova: tag `-rc` sul branch di lavoro
 
 **Il numero del tag deve essere identico a `version` di `pyproject.toml`** (più `-rc.N`). Esempio con

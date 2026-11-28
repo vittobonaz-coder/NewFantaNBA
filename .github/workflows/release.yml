@@ -226,5 +226,13 @@ jobs:
           version="${TAG#v}"
           extra=""
           case "$TAG" in *-rc.*) extra="--prerelease" ;; esac
+          # Testo della release: novità della versione (docs/novita/X.Y.Z.md, se c'è) e istruzioni di installazione
+          novita="docs/novita/${version%%-*}.md"
+          if [ -f "$novita" ]; then
+            { cat "$novita"; printf '\n---\n\n'; cat docs/istruzioni_installazione.md; } > release_notes.md
+          else
+            echo "::warning::Manca $novita: la release esce senza l'elenco delle novità"
+            cp docs/istruzioni_installazione.md release_notes.md
+          fi
           gh release create "$TAG" $paths --draft $extra --verify-tag --title "Bonkest ${version}" \
-            --notes-file docs/istruzioni_installazione.md
+            --notes-file release_notes.md
