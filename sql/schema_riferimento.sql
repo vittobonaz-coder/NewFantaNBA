@@ -97,6 +97,8 @@ CREATE TABLE public.player_stats (
   pts integer,
   plus_minus integer,
   updated_at timestamp with time zone DEFAULT now(),
+  team text,                -- 2026-12: squadra NBA della partita (sigla NBA)
+  fpts numeric(7, 2),       -- 2026-12: fanta-punteggio della partita (statistiche.py)
   CONSTRAINT player_stats_pkey PRIMARY KEY (player_id, game_id)
 );
 CREATE TABLE public.cron_runs (
@@ -386,3 +388,22 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --     market_close(p_gameweek)                                solo service_role (esecuzione manuale)
 --   pg_cron: job fanta-mercato, '0 17-22 * * 2' -> select private.market_close_due()
 --     (esegue la finestra scaduta solo se il cron daily di oggi è riuscito; i run successivi non fanno nulla).
+
+
+-- =====================================================================================================
+-- TABELLA GIOCATORI (sql/2026-12_tabella_giocatori.sql)
+-- =====================================================================================================
+--   player_stats: una riga per giocatore e partita GIOCATA (niente DNP), scritta dal cron giornaliero
+--     (cron_test_script.save_player_stats) e dal recupero carica_statistiche.py; nuove colonne team e fpts.
+--   CREATE TABLE public.players_table (            -- tabella calcolata, una sola riga
+--     id boolean PRIMARY KEY DEFAULT true CHECK (id),
+--     version text NOT NULL,                       -- md5 di data
+--     data jsonb NOT NULL,                         -- {last_date, players: [{id, name, pos, team, gp, min, pts,
+--                                                  --   reb, ast, stl, blk, tov, fgm, fga, fg3m, fg3a, ftm, fta,
+--                                                  --   pm, dd2, td3, fpts, fpts_gw, low, high, form}]}
+--     updated_at timestamptz NOT NULL DEFAULT now()
+--   );  RLS, nessun permesso per anon/authenticated.
+--   private: players_table_data() (calcolo), refresh_players_table() (scrive se cambia).
+--   RPC (SECURITY DEFINER, search_path vuoto):
+--     players_table(p_version)          anon, authenticated   {version} se invariata, altrimenti {version, data, updated_at}
+--     refresh_players_table()           solo service_role     ricalcolo (cron)

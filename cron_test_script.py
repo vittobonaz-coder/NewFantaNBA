@@ -31,6 +31,7 @@ from datetime import date, datetime, timedelta, timezone
 from api_nba import NbaDataManager, NBA_TO_ESPN_TEAM, ESPN_TO_NBA_TEAM, normalize_name
 from fanta_obj import Player, Team, ROLE_MULTIPLIERS, ROSTER_SIZE, DEFAULT_LINEUP, LINEUP_ROLES, STARTER_SLOTS, \
     SIXTH_SLOT, RESERVE_SLOTS, find_auto_substitutions, infer_lineup
+from statistiche import stat_rows
 from supabase_manager import SupabaseSync
 from time_manager import TimeManager, ITA_TZ
 
@@ -42,12 +43,19 @@ def shift_date(date_str: str, days: int) -> str:
     return (datetime.strptime(date_str, "%Y-%m-%d").date() + timedelta(days=days)).isoformat()
 
 
+_boxscores_cache: dict[str, list[dict]] = {}  # data NBA -> tabellini: punteggi e statistiche li scaricano una volta
+
+
 def fetch_boxscores(manager: NbaDataManager, nba_date: str) -> list[dict]:
     """Tabellini definitivi (solo partite concluse, DNP inclusi) di tutta la NBA.
     Solleva un'eccezione se ESPN non risponde: meglio fallire che scrivere punteggi sbagliati."""
+    if nba_date in _boxscores_cache:
+        return _boxscores_cache[nba_date]
     for attempt in range(1, FETCH_ATTEMPTS + 1):
         try:
-            return manager.fetch_boxscores(nba_date, only_completed=True, include_dnp=True, strict=True)
+            _boxscores_cache[nba_date] = manager.fetch_boxscores(nba_date, only_completed=True, include_dnp=True,
+                                                                 strict=True)
+            return _boxscores_cache[nba_date]
         except Exception as e:
             print(f"Tentativo {attempt}/{FETCH_ATTEMPTS} fallito per {nba_date}: {e}")
             if attempt == FETCH_ATTEMPTS:
@@ -374,14 +382,63 @@ def substitute_after_last_date(sync: SupabaseSync, nba_date: str, dry_run: bool,
     return errors
 
 
+def add_db_espn_ids(sync: SupabaseSync, manager: NbaDataManager) -> set[int]:
+    """
+    Completa la mappa NBA <-> ESPN con gli ID salvati in nba_players (carica_giocatori.py): così i tabellini
+    hanno l'ID NBA anche per chi manca dai dati statici (rookie). Restituisce gli ID NBA noti al database.
+    Senza la colonna espn_id (migrazione del mercato non eseguita) restituisce solo gli ID.
+    """
+    try:
+        espn_ids = sync.get_player_espn_ids()
+    except Exception as e:
+        print(f"AVVISO: ID ESPN non letti da nba_players ({e})")
+        espn_ids = {}
+    for nba_id, espn_id in espn_ids.items():
+        manager.nba_to_espn_map.setdefault(str(nba_id), espn_id)
+        manager.espn_to_nba_map.setdefault(espn_id, str(nba_id))
+    try:
+        return {int(p["id"]) for p in sync.get_nba_players()}
+    except Exception as e:
+        print(f"AVVISO: giocatori non letti da nba_players ({e})")
+        return set(espn_ids)
+
+
+def save_player_stats(sync: SupabaseSync, manager: NbaDataManager, nba_dates: list[str], known_ids: set[int],
+                      dry_run: bool) -> None:
+    """
+    Salva in player_stats i tabellini di tutti i giocatori delle date elaborate e ricalcola la tabella Giocatori
+    (sql/2026-12_tabella_giocatori.sql). Non solleva eccezioni e non produce errori del run: serve all'app,
+    non ai punteggi; un problema qui compare solo come AVVISO nel log.
+    """
+    rows: list[dict] = []
+    for nba_date in nba_dates:
+        try:
+            rows += stat_rows(fetch_boxscores(manager, nba_date), known_ids, ESPN_TO_NBA_TEAM)
+        except Exception as e:
+            print(f"AVVISO: statistiche del {nba_date} non salvate ({e})")
+    if dry_run:
+        print(f"Statistiche: {len(rows)} prestazioni da salvare (dry-run, niente scritto).")
+        return
+    try:
+        sync.push_player_stats(rows)
+        version = sync.refresh_players_table()
+        print(f"Statistiche: {len(rows)} prestazioni salvate, tabella Giocatori versione {version}.")
+    except Exception as e:
+        print(f"AVVISO: tabella Giocatori non aggiornata ({e})")
+
+
 def run_daily(sync: SupabaseSync, nba_dates: list[str], today: str, dry_run: bool) -> list[str]:
     manager = NbaDataManager(player_ids=[])  # nessun filtro: tabellini di tutta la NBA
+    known_ids = add_db_espn_ids(sync, manager)
     errors = []
     rows_cache: dict[int, list[dict]] = {}
     for nba_date in nba_dates:
         errors += process_nba_date(sync, manager, nba_date, dry_run, rows_cache)
         errors += substitute_after_last_date(sync, nba_date, dry_run, rows_cache)
     errors += close_overdue_gameweeks(sync, today, dry_run)
+
+    # Tabella Giocatori: mai errori del run (la chiusura del mercato aspetta un daily riuscito)
+    save_player_stats(sync, manager, nba_dates, known_ids, dry_run)
 
     # Calendario NBA: risultati delle stesse date (non influisce sui punteggi)
     if dry_run:

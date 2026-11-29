@@ -864,6 +864,23 @@ class SupabaseSync:
         """Giocatori della tabella nba_players: [{"id", "full_name"}]."""
         return self.supabase.table("nba_players").select("id, full_name").execute().data or []
 
+    # --- Tabella Giocatori (sql/2026-12_tabella_giocatori.sql) ---
+
+    def get_player_espn_ids(self) -> dict[int, str]:
+        """ID ESPN dei giocatori di nba_players che lo hanno: {id NBA: id ESPN} (carica_giocatori.py)."""
+        rows = self.supabase.table("nba_players").select("id, espn_id").not_.is_("espn_id", "null").execute().data
+        return {int(r["id"]): str(r["espn_id"]) for r in rows or []}
+
+    def push_player_stats(self, rows: list[dict]) -> int:
+        """Upsert delle righe di player_stats (chiave giocatore + partita: rifarlo non crea doppioni)."""
+        for i in range(0, len(rows), 500):
+            self.supabase.table("player_stats").upsert(rows[i:i + 500], on_conflict="player_id,game_id").execute()
+        return len(rows)
+
+    def refresh_players_table(self) -> str:
+        """Ricalcola la tabella Giocatori dalle statistiche; restituisce la versione (cambia solo se cambiano i dati)."""
+        return self.supabase.rpc("refresh_players_table", {}).execute().data
+
     def get_rostered_players(self) -> dict[int, str]:
         """Giocatori delle fanta-squadre (rosters attuali): {nba_player_id: nome della fanta-squadra}."""
         teams = {t["id"]: t["name"] for t in self.get_all_teams()}
