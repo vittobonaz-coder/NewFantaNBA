@@ -39,7 +39,7 @@ COLUMNS: tuple[Column, ...] = (
     Column("fpts", "FPTS", "Media del fanta-punteggio per partita giocata", 1, True),
     Column("fpts_gw", "FPTS/GW", "Media del punteggio valido a fine giornata (la migliore partita della giornata)", 1, True),
     Column("form", "FORMA", "Media FPTS delle partite degli ultimi 14 giorni", 1, True),
-    Column("range", "RANGE", "FPTS peggiore e migliore in una partita (si ordina per il migliore)", None, True),
+    Column("range", "RANGE", "FPTS peggiore e migliore in una singola partita NBA della stagione (si ordina per il migliore)", None, True),
     Column("next_games", "NEXT", "Partite della squadra NBA nella prossima giornata", 0, True),
     Column("gp", "GP", "Partite giocate", 0, True),
     Column("min", "MIN", "Minuti a partita", 1, True),
