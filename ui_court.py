@@ -15,6 +15,8 @@ import versione
 from supabase_rest import RpcError
 from mercato import MarketService
 from ui_mercato import MarketView
+from giocatori import PlayersTableStore
+from ui_giocatori import PlayersView
 
 
 ROLE_CONFIGS = {
@@ -1146,24 +1148,45 @@ class StandingsView(ft.Column):
 
 
 class ChampionshipView(ft.Tabs):
-    """Tab Campionato: Classifica e Mercato. Il mercato scarica i suoi dati solo alla prima apertura."""
-    def __init__(self, market_view: MarketView):
-        super().__init__(content=None, length=2)
+    """
+    Tab Campionato: Classifica, Mercato e Giocatori. Mercato e Giocatori scaricano i dati solo alla prima
+    apertura. players_view_factory riceve la funzione "Offerta" (apre il Mercato col nome) e crea la vista.
+    """
+    def __init__(self, market_view: MarketView, players_view_factory):
+        super().__init__(content=None, length=3)
         self.expand = True
         self.selected_index = 0
         self.market_view = market_view
+        self.players_view = players_view_factory(self.open_offer)
         self.on_change = self.handle_change
         self.content = ft.Column(expand=True, controls=[
             ft.TabBar(tabs=[ft.Tab(label="Classifica", icon=ft.Icons.EMOJI_EVENTS),
-                            ft.Tab(label="Mercato", icon=ft.Icons.SWAP_HORIZ)],
+                            ft.Tab(label="Mercato", icon=ft.Icons.SWAP_HORIZ),
+                            ft.Tab(label="Giocatori", icon=ft.Icons.PERSON_SEARCH)],
                       label_color=ft.Colors.ORANGE, unselected_label_color=ft.Colors.GREY,
                       indicator_color=ft.Colors.ORANGE),
-            ft.TabBarView(expand=True, controls=[StandingsView(), market_view]),
+            ft.TabBarView(expand=True, controls=[StandingsView(), market_view, self.players_view]),
         ])
 
     async def handle_change(self, e):
-        if int(e.data) == 1:
+        index = int(e.data)
+        if index == 1:
             await self.market_view.load()
+        elif index == 2:
+            await self.players_view.load()
+
+    async def open_offer(self, player_name: str) -> None:
+        """Azione "Offerta" della tabella Giocatori: passa al Mercato con il nome già scritto."""
+        self.market_view.prefill(player_name)
+        self.selected_index = 1
+        self.update()
+        await self.market_view.load()
+
+
+def players_context(next_gw: int | None):
+    """Colonne calcolate della tabella Giocatori dalla cache locale: infortuni, fanta-squadre, partite (NEXT)."""
+    injuries = {int(pid): label for pid, info in load_injuries().items() if (label := injury_label(info))}
+    return injuries, league_cache.owners_by_player(), league_cache.games_per_team(next_gw)
 
 
 class ProfileView(ft.Stack):
@@ -1530,12 +1553,20 @@ class MainDashboard(ft.Tabs):
                                   token=user.get("token"), layout=self.layout)
         self.league_view = LeagueView(current_gw, league_loader, layout=self.layout)
         calendar_gw = current_gw if current_gw is not None else edit_gw  # Pre-campionato: la prima giornata
+        # Prossima giornata per la colonna NEXT dei Giocatori: quella della formazione da schierare
+        next_gw = edit_gw if edit_gw is not None else (current_gw + 1 if current_gw is not None else None)
         self.lazy_builders = {
             2: lambda: CalendarView(calendar_gw, arrows=desktop),
-            3: lambda: ChampionshipView(MarketView(
-                MarketService(user["token"], rest.rpc) if user.get("token") else None,
-                # Chi si può cedere: la rosa della formazione più recente (stessi giocatori in tutte le giornate)
-                lambda: (edit_team or current_team).players if (edit_team or current_team) else [])),
+            3: lambda: ChampionshipView(
+                MarketView(
+                    MarketService(user["token"], rest.rpc) if user.get("token") else None,
+                    # Chi si può cedere: la rosa della formazione più recente (stessi giocatori in tutte le giornate)
+                    lambda: (edit_team or current_team).players if (edit_team or current_team) else []),
+                lambda on_offer: PlayersView(
+                    PlayersTableStore(league_cache.players_table_path(), rest.rpc,
+                                      league_cache.read_json, league_cache.write_json).load,
+                    lambda: players_context(next_gw), next_gw,
+                    on_offer=on_offer if user.get("token") else None)),
             4: lambda: SettingsView(user, team_row, on_team_renamed=self.team_view.rename_team, on_logout=on_logout),
         }
         self.lazy_containers = {i: ft.Container() for i in self.lazy_builders}

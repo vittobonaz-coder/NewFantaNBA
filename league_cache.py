@@ -287,3 +287,36 @@ def load_other_teams(exclude_id: str, gameweek: int | None) -> list[Team]:
         return []
     teams = [load_team(t["name"], gameweek) for t in league.get("teams", []) if t["id"] != exclude_id]
     return [t for t in teams if t is not None]
+
+
+# --- Tabella Giocatori (giocatori.py): colonne calcolate dai dati già in cache, nessuna richiesta ---
+
+def players_table_path() -> Path:
+    """Tabella Giocatori scaricata con la sua versione (RPC players_table, non versionato)."""
+    return app_paths.data_file("players_table.json")
+
+
+def owners_by_player() -> dict[int, str]:
+    """Fanta-squadra di ogni giocatore nei roster, dalle formazioni della giornata in corso: {id NBA: squadra}."""
+    league = read_json(league_teams_path(), {}) or {}
+    gameweek = league.get("gameweek")
+    owners: dict[int, str] = {}
+    for t in league.get("teams", []):
+        team = load_team(t["name"], gameweek)
+        for player in team.players if team else []:
+            owners[int(player.id)] = t["name"]
+    return owners
+
+
+def games_per_team(gameweek: int | None) -> dict[str, int] | None:
+    """Partite di ogni squadra NBA nella giornata indicata, dal calendario in cache. None se la giornata non c'è."""
+    calendar = read_json(calendar_path(), []) or []
+    round_data = next((r for r in calendar if r.get("round_number") == gameweek), None)
+    if gameweek is None or round_data is None:
+        return None
+    counts: dict[str, int] = {}
+    for games in (round_data.get("nba_games") or {}).values():
+        for g in games:
+            for side in ("home_team", "away_team"):
+                counts[g[side]] = counts.get(g[side], 0) + 1
+    return counts

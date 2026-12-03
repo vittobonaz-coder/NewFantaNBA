@@ -18,6 +18,14 @@ from mercato import MarketOffer, MarketService, MarketState, time_left_text
 from time_manager import ITA_TZ
 
 WEEKDAYS = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+def on_page(control: ft.Control) -> bool:
+    """True se il controllo è sullo schermo. In Flet 0.82 control.page solleva RuntimeError se non lo è."""
+    try:
+        return control.page is not None
+    except RuntimeError:
+        return False
+
+
 STATUS_TEXT = {"eseguita": ("Eseguito", "green_400"), "non_eseguita": ("Non eseguito", "grey_500")}
 
 
@@ -77,6 +85,12 @@ class MarketView(ft.Stack):
         finally:
             await self._busy(False)
 
+    def prefill(self, player_name: str) -> None:
+        """Nome del giocatore da prendere già scritto (azione "Offerta" della tabella Giocatori)."""
+        self.in_field.value = player_name
+        if on_page(self.in_field):  # Già sullo schermo; altrimenti compare col nome al prossimo disegno
+            self.in_field.update()
+
     async def add_offer(self, e=None) -> None:
         if self.out_dropdown.value is None:
             self._snack("Scegli il giocatore da cedere", "red")
@@ -133,7 +147,7 @@ class MarketView(ft.Stack):
 
     async def _busy(self, on: bool) -> None:
         self.loading.visible = on
-        if self.page:
+        if on_page(self):
             self.loading.update()
             if on:
                 await asyncio.sleep(0.05)  # Lascia al client il tempo di disegnare il velo
@@ -150,7 +164,7 @@ class MarketView(ft.Stack):
         self._update()
 
     def _update(self) -> None:
-        if self.page:
+        if on_page(self):
             self.update()
 
     def _render(self) -> None:

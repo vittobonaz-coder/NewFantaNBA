@@ -16,6 +16,7 @@ data/profiles.json
 data/calendar.json
 data/standings.json
 data/injuries.json
+data/players_table.json
 # Build dell'app nativa (tools/prepara_build.py + flet build)
 app_src/
 build/
