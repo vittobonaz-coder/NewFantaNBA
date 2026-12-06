@@ -1,7 +1,10 @@
 name: Cron punteggi
+# Nome del run nell'elenco di Actions: si distinguono daily, rollover e injuries
+run-name: Cron punteggi · ${{ inputs.mode }}${{ inputs.force && ' (forzato)' || '' }}${{ inputs.dry_run && ' (prova)' || '' }}
 
 # Lanciato solo da Supabase pg_cron (o a mano), con mode:
-# - daily    -> ogni giorno 08:00 UTC: scarica i tabellini e aggiorna i punteggi
+# - daily    -> ogni giorno 06:00, 07:00 e 08:00 UTC: lavora il run delle 8 italiane; quello delle 9 solo se il
+#               primo è fallito o aveva trovato partite non concluse (cron_test_script.daily_due)
 # - rollover -> ogni giorno 21:59 e 22:59 UTC: lavora solo il run delle 23:59 italiane (l'altro esce subito);
 #               se domani inizia una nuova giornata, chiude oggi e azzera domani
 # - injuries -> ogni giorno 21:10 e 22:10 UTC: aggiorna gli infortuni da ESPN (tabella player_injuries)
@@ -16,6 +19,11 @@ on:
         options: [daily, rollover, injuries]
       dry_run:
         description: "Prova senza scrivere su Supabase (solo per i lanci manuali)"
+        required: false
+        default: false
+        type: boolean
+      force:
+        description: "Esegue anche se il controllo dell'orario lo salterebbe (daily e rollover)"
         required: false
         default: false
         type: boolean
@@ -51,4 +59,4 @@ jobs:
       - name: Esecuzione dello script Python
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-        run: python cron_test_script.py ${{ inputs.mode }} ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python cron_test_script.py ${{ inputs.mode }} ${{ inputs.dry_run && '--dry-run' || '' }} ${{ inputs.force && '--force' || '' }}

@@ -1,7 +1,8 @@
 """
 Cron job dei punteggi (GitHub Actions, lanciato da Supabase pg_cron).
 
-  python cron_test_script.py daily      ogni mattina: scarica i tabellini e aggiorna i punteggi
+  python cron_test_script.py daily      ogni mattina alle 8 italiane: scarica i tabellini e aggiorna i punteggi
+                                        (lanciato alle 06, 07 e 08 UTC; alle 9 riprova solo se serve, vedi daily_due)
   python cron_test_script.py rollover   ogni sera alle 23:59 italiane: se domani inizia una nuova
                                         giornata, chiude quella di oggi e azzera la successiva
                                         (lanciato alle 21:59 e alle 22:59 UTC, prosegue solo dalle 23:59)
@@ -20,13 +21,14 @@ Opzioni per test e recuperi:
   --days N            (daily) quante date NBA elaborare all'indietro (default: 2, oppure 1 con --date)
   --gw N              (daily) rielabora tutte le date NBA già giocate della giornata N (dalla prima)
   --today YYYY-MM-DD  data italiana da considerare come oggi (salta il controllo dell'orario del rollover)
-  --force             (rollover) esegue subito, senza controllare l'orario
+  --force             (daily, rollover) esegue subito, senza controllare orario e run precedenti
   --dry-run           calcola e stampa senza scrivere su Supabase
 """
 import argparse
 import sys
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time as dtime, timedelta, timezone
+from typing import Callable
 
 from api_nba import NbaDataManager, NBA_TO_ESPN_TEAM, ESPN_TO_NBA_TEAM, normalize_name
 from fanta_obj import Player, Team, ROLE_MULTIPLIERS, ROSTER_SIZE, DEFAULT_LINEUP, LINEUP_ROLES, STARTER_SLOTS, \
@@ -37,6 +39,7 @@ from time_manager import TimeManager, ITA_TZ
 
 ROLE_CONFIGS = {role: {"mult": mult} for role, mult in ROLE_MULTIPLIERS.items()}
 FETCH_ATTEMPTS = 3
+DAILY_FIRST_RUN_ITA = dtime(8, 0)  # primo daily della mattina (ora italiana); vedi daily_due
 
 
 def shift_date(date_str: str, days: int) -> str:
@@ -451,6 +454,30 @@ def run_daily(sync: SupabaseSync, nba_dates: list[str], today: str, dry_run: boo
     return errors
 
 
+def daily_due(now: datetime, last_run: dict | None, unfinished: Callable[[], list[str]]) -> tuple[bool, str]:
+    """
+    Decide se il daily lanciato da pg_cron deve lavorare. pg_cron lo lancia alle 06, 07 e 08 UTC: con l'ora
+    solare sono le 7, 8 e 9 italiane, con l'ora legale le 8, 9 e 10. Regola:
+    - prima delle 8 italiane: si salta (con l'ora solare è il lancio delle 7);
+    - il primo lancio dalle 8 in poi lavora sempre (oggi non c'è ancora un daily riuscito);
+    - i lanci successivi lavorano solo se serve: il daily di oggi è fallito, oppure al suo termine c'erano
+      partite della notte non ancora concluse (es. supplementari sulla West Coast). Altrimenti si salta.
+    unfinished: partite non concluse secondo l'ultimo daily (letta solo se serve). Restituisce (lavora, motivo).
+    """
+    now_ita = now.astimezone(ITA_TZ)
+    first_run = datetime.combine(now_ita.date(), DAILY_FIRST_RUN_ITA, tzinfo=ITA_TZ)
+    if now_ita < first_run:
+        return False, f"sono le {now_ita:%H:%M} italiane, il primo daily è alle {DAILY_FIRST_RUN_ITA:%H:%M}"
+    if not last_run or last_run["finished_at"] < first_run:
+        return True, "primo daily di oggi"
+    if not last_run["ok"]:
+        return True, "il daily precedente di oggi non è riuscito"
+    pending = unfinished()
+    if pending:
+        return True, f"al daily precedente non erano concluse: {', '.join(pending)}"
+    return False, "daily di oggi già riuscito con tutte le partite concluse"
+
+
 def rollover_due(sync: SupabaseSync, today: str) -> bool:
     """
     pg_cron lancia il rollover alle 21:59 e alle 22:59 UTC: alle 23:59 italiane cade il run delle 22:59 UTC
@@ -518,7 +545,8 @@ def main():
     parser.add_argument("--days", type=int, help="(daily) quante date NBA elaborare all'indietro")
     parser.add_argument("--gw", type=int, help="(daily) rielabora tutte le date NBA già giocate della giornata")
     parser.add_argument("--today", help="data italiana da considerare come oggi, YYYY-MM-DD")
-    parser.add_argument("--force", action="store_true", help="(rollover) esegue senza controllare l'orario")
+    parser.add_argument("--force", action="store_true",
+                        help="(daily, rollover) esegue senza controllare orario e run precedenti")
     parser.add_argument("--dry-run", action="store_true", help="non scrive su Supabase")
     args = parser.parse_args()
 
@@ -535,6 +563,19 @@ def main():
     # Il run saltato non viene registrato in cron_runs, così l'app non riscarica dati inutilmente.
     if args.mode == "rollover" and not (args.today or args.force) and not rollover_due(sync, today):
         return
+    # Daily: pg_cron lo lancia tre volte al mattino, lavora solo quando serve (daily_due). I run con
+    # opzioni (--date, --days, --gw, --today, --force) lavorano sempre.
+    if args.mode == "daily" and not (args.date or args.days or args.gw or args.today or args.force):
+        def unfinished() -> list[str]:
+            try:
+                return sync.get_unfinished_nba_games(TimeManager.italian_date_to_nba_date(today))
+            except Exception as e:  # nel dubbio si rielabora
+                return [f"stato non leggibile ({e})"]
+
+        due, reason = daily_due(datetime.now(timezone.utc), sync.get_cron_run("daily"), unfinished)
+        print(f"Daily {'eseguito' if due else 'saltato'}: {reason}.")
+        if not due:
+            return
 
     errors = None  # resta None se il run si interrompe con un'eccezione
     try:

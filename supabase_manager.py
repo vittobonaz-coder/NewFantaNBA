@@ -564,6 +564,16 @@ class SupabaseSync:
         print(f"Calendario NBA caricato su Supabase: {written} partite.")
         return written
 
+    def get_unfinished_nba_games(self, nba_date: str) -> list[str]:
+        """Partite della data NBA non ancora concluse né rinviate, come le ha viste l'ultimo sync_nba_games."""
+        rows = (
+            self.supabase.table("nba_games")
+            .select("home_team, away_team, status")
+            .eq("nba_date", nba_date)
+            .execute()
+        ).data or []
+        return [f"{r['away_team']}@{r['home_team']}" for r in rows if r["status"] not in ("final", "postponed")]
+
     def pull_nba_games(self) -> list[dict]:
         """Tutte le righe di nba_games in ordine di inizio (a pagine: Supabase ne restituisce al massimo 1000 per query)."""
         games = []

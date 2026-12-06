@@ -226,7 +226,7 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --
 -- Job di pg_cron (orari UTC). Tutti fanno net.http_post verso il workflow_dispatch di
 -- .github/workflows/cron-test.yml (ref main), con il token GitHub letto dal Vault (secret 'github_token').
---   7  fanta-daily                 0 8 * * *          mode=daily
+--   7  fanta-daily                 0 6-8 * * *        mode=daily (lavora il run delle 8 italiane, le 9 solo se serve: 2026-12_cron_daily_ore8.sql)
 --   8  fanta-rollover              59 21,22 * * *     mode=rollover
 --   9  github-cron-injuries-2110   10 21 * * *        mode=injuries
 --   10 github-cron-injuries-2210   10 22 * * *        mode=injuries
