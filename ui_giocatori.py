@@ -18,6 +18,13 @@ from giocatori import (COLUMNS, Column, PlayerFilter, PlayerLine, enrich, page, 
                        query, PAGE_SIZE)
 
 ROLES = {"Tutti": None, "Guardie": "G", "Ali": "A", "Centri": "C"}
+TEXT_KEYS = ("name", "pos", "team", "inj", "fteam")   # colonne di testo: a sinistra e ordine alfabetico
+# Misure della griglia (in pixel logici): larghezze stimate dal numero di caratteri
+CHAR_PX = 7.6          # larghezza media di un carattere a 13 px in grassetto
+CELL_PAD = 7           # spazio a sinistra e a destra di ogni cella
+SORT_ICON_PX = 16      # freccia dell'ordinamento nell'intestazione
+ROW_HEIGHT, HEADING_HEIGHT = 36, 40
+GRID_LINE = ft.Border.only(bottom=ft.BorderSide(1, "#333333"))
 # (infortuni {id: OUT/DTD}, fanta-squadre {id: nome}, partite per squadra NBA nella prossima giornata o None)
 Context = tuple[dict[int, str], dict[int, str], dict[str, int] | None]
 
@@ -57,7 +64,9 @@ class PlayersView(ft.Stack):
                                          on_click=self.on_page_change)
         self.next_button = ft.IconButton(ft.Icons.CHEVRON_RIGHT, tooltip="Pagina successiva", data=1,
                                          on_click=self.on_page_change)
-        self.table_area = ft.Column(expand=True, scroll=ft.ScrollMode.AUTO)
+        # Niente scroll qui: scorre solo la lista delle righe, così l'intestazione resta ferma
+        self.table_area = ft.Column(expand=True)
+        self.widths: dict[str, float] = {}
         self.loading = ft.Container(
             content=ft.ProgressRing(color="amber"), alignment=ft.alignment.Alignment.CENTER,
             bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK), left=0, top=0, right=0, bottom=0,
@@ -88,6 +97,7 @@ class PlayersView(ft.Stack):
         try:
             response, context = await asyncio.to_thread(lambda: (self.load_table(), self.load_context()))
             self.lines = enrich(parse_players(response.get("data") or {}), *context)
+            self.widths = column_widths(self.lines)
             self.loaded = True
             last = (response.get("data") or {}).get("last_date")
             when = f"Statistiche fino al {date.fromisoformat(last):%d/%m}" if last else "Nessuna partita ancora"
@@ -117,13 +127,13 @@ class PlayersView(ft.Stack):
         self.all_columns = bool(self.columns_switch.value)
         self._apply()
 
-    def on_sort(self, e: ft.DataColumnSortEvent) -> None:
-        key = self._visible_columns()[e.column_index].key
+    def on_sort(self, e) -> None:
+        key = e.control.data
         # Prima pressione: numeri dal più alto, testi in ordine alfabetico; la seconda inverte
         if key == self.sort_key:
             self.descending = not self.descending
         else:
-            self.sort_key, self.descending = key, key not in ("name", "pos", "team", "inj", "fteam")
+            self.sort_key, self.descending = key, key not in TEXT_KEYS
         self.page_index = 0
         self._apply()
 
@@ -156,44 +166,62 @@ class PlayersView(ft.Stack):
         self.rows = query(self.lines, flt, self.sort_key, self.descending)
         self._render_table()
 
-    def _name_cell(self, line: PlayerLine) -> ft.DataCell:
+    def _name_cell(self, line: PlayerLine) -> ft.Control:
         """Nome con menu delle azioni: un tocco apre il menu, non cambia schermata."""
         offer = ft.PopupMenuItem(content=ft.Text("Offerta" if line.free_agent else f"Offerta (è di {line.fteam})"),
                                  icon=ft.Icons.SWAP_HORIZ, data=line.name, on_click=self.offer,
                                  disabled=not line.free_agent or self.on_offer is None)
-        return ft.DataCell(ft.PopupMenuButton(
-            content=ft.Text(line.name, size=13, weight=ft.FontWeight.BOLD,
-                            color="white" if line.free_agent else "amber"),
-            items=[offer], tooltip="Azioni", padding=0))
+        return ft.PopupMenuButton(
+            content=ft.Text(line.name, size=13, weight=ft.FontWeight.BOLD, max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS, color="white" if line.free_agent else "amber"),
+            items=[offer], tooltip="Azioni", padding=0)
+
+    def _cell(self, c: Column, content: ft.Control, height: int, **kwargs) -> ft.Container:
+        """Cella a larghezza fissa: la stessa per intestazione e righe, così le colonne restano allineate."""
+        return ft.Container(content=content, width=self.widths.get(c.key, 60), height=height,
+                            padding=ft.Padding.symmetric(horizontal=CELL_PAD),
+                            alignment=(ft.alignment.Alignment.CENTER_LEFT if c.key in TEXT_KEYS
+                                       else ft.alignment.Alignment.CENTER_RIGHT), **kwargs)
+
+    def _heading(self, c: Column) -> ft.Container:
+        """Intestazione cliccabile per ordinare, con la freccia sulla colonna ordinata."""
+        label = ft.Text(c.label, size=12, weight=ft.FontWeight.BOLD, max_lines=1)
+        sorted_here = c.key == self.sort_key
+        arrow = ft.Icon(ft.Icons.ARROW_DOWNWARD if self.descending else ft.Icons.ARROW_UPWARD, size=14,
+                        visible=sorted_here)
+        numeric = c.key not in TEXT_KEYS
+        return self._cell(c, ft.Row([arrow, label] if numeric else [label, arrow], spacing=2, tight=True),
+                          HEADING_HEIGHT, data=c.key, on_click=self.on_sort, tooltip=c.tooltip)
 
     def _render_table(self) -> None:
         columns = self._visible_columns()
-        sort_index = next((i for i, c in enumerate(columns) if c.key == self.sort_key), None)
         pages = page_count(len(self.rows))
         self.page_index = min(max(self.page_index, 0), pages - 1)
         visible = page(self.rows, self.page_index)
 
-        def cell(line: PlayerLine, c: Column) -> ft.DataCell:
+        def cell(line: PlayerLine, c: Column) -> ft.Container:
             if c.key == "name":
-                return self._name_cell(line)
+                return self._cell(c, self._name_cell(line), ROW_HEIGHT)
             color = {"OUT": "red_400", "DTD": "amber"}.get(line.inj) if c.key == "inj" else None
-            return ft.DataCell(ft.Text(line.text(c), size=13, color=color))
+            return self._cell(c, ft.Text(line.text(c), size=13, color=color, max_lines=1), ROW_HEIGHT)
 
-        table = ft.DataTable(
-            sort_column_index=sort_index, sort_ascending=not self.descending,
-            column_spacing=14, horizontal_margin=8, heading_row_height=40, data_row_min_height=36,
-            data_row_max_height=40, heading_text_style=ft.TextStyle(size=12, weight=ft.FontWeight.BOLD),
-            columns=[ft.DataColumn(ft.Text(c.label), numeric=c.decimals is not None or c.key == "range",
-                                   tooltip=c.tooltip, on_sort=self.on_sort) for c in columns],
-            rows=[ft.DataRow(cells=[cell(line, c) for c in columns]) for line in visible],
-        )
+        # Griglia fatta a mano: DataTable di Flet non sa tenere ferma l'intestazione. L'intestazione sta fuori
+        # dalla lista che scorre in verticale; tutto insieme scorre in orizzontale, così le colonne restano allineate.
+        header = ft.Container(ft.Row([self._heading(c) for c in columns], spacing=0), border=GRID_LINE,
+                              padding=ft.Padding.symmetric(horizontal=1))
+        body = ft.ListView(expand=True, controls=[
+            ft.Container(ft.Row([cell(line, c) for c in columns], spacing=0), border=GRID_LINE,
+                         padding=ft.Padding.symmetric(horizontal=1))
+            for line in visible])
+        width = sum(self.widths.get(c.key, 60) for c in columns) + 2
         start = self.page_index * PAGE_SIZE
         self.page_text.value = (f"{start + 1}–{start + len(visible)} di {len(self.rows)}"
                                 if self.rows else "Nessun giocatore")
         self.prev_button.disabled = self.page_index == 0
         self.next_button.disabled = self.page_index >= pages - 1
-        # Scorrimento orizzontale per le colonne, verticale per le righe
-        self.table_area.controls = [ft.Row([table], scroll=ft.ScrollMode.AUTO)]
+        self.table_area.controls = [ft.Row(
+            [ft.Column([header, body], width=width, spacing=0)],
+            scroll=ft.ScrollMode.AUTO, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH)]
         self._update()
 
     async def _busy(self, on: bool) -> None:
@@ -206,3 +234,15 @@ class PlayersView(ft.Stack):
     def _update(self) -> None:
         if on_page(self):
             self.update()
+
+
+def column_widths(lines: list[PlayerLine]) -> dict[str, float]:
+    """
+    Larghezza di ogni colonna dal testo più lungo tra tutti i giocatori (non solo la pagina visibile):
+    così le colonne non cambiano larghezza quando si filtra o si cambia pagina.
+    """
+    widths = {}
+    for c in COLUMNS:
+        longest = max((len(line.text(c)) for line in lines), default=0)
+        widths[c.key] = round(max(longest * CHAR_PX, len(c.label) * CHAR_PX + SORT_ICON_PX) + 2 * CELL_PAD)
+    return widths
