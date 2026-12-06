@@ -363,7 +363,7 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --     Con carica_giocatori.py contiene TUTTI i giocatori NBA (circa 526), non solo quelli nei roster.
 --   CREATE TABLE public.market_windows (           -- una finestra ogni 2 giornate (6, 8, ..., 22)
 --     gameweek integer PRIMARY KEY,                -- chiude alla fine di questa giornata
---     closes_at timestamptz NOT NULL,              -- 19:00 di Roma dell'ultimo giorno
+--     closes_at timestamptz NOT NULL,              -- 20:00 di Roma dell'ultimo giorno (19:00 fino alla GW 6, vedi 2026-12_mercato_ore20.sql)
 --     first_gameweek integer NOT NULL,             -- prima giornata con i nuovi giocatori (gameweek + 1)
 --     closed_at timestamptz,                       -- esecuzione degli scambi (null = da eseguire)
 --     result jsonb                                 -- ordine usato e scambi eseguiti
