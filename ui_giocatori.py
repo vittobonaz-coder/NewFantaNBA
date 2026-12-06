@@ -67,6 +67,11 @@ class PlayersView(ft.Stack):
         # Niente scroll qui: scorre solo la lista delle righe, così l'intestazione resta ferma
         self.table_area = ft.Column(expand=True)
         self.widths: dict[str, float] = {}
+        # Griglia (vedi _build_grid): colonne mostrate, righe riusate, frecce dell'ordinamento, lista che scorre
+        self.grid_keys: list[str] | None = None
+        self.pool: list[PlayerRow] = []
+        self.arrows: dict[str, ft.Icon] = {}
+        self.body: ft.ListView | None = None
         self.loading = ft.Container(
             content=ft.ProgressRing(color="amber"), alignment=ft.alignment.Alignment.CENTER,
             bgcolor=ft.Colors.with_opacity(0.55, ft.Colors.BLACK), left=0, top=0, right=0, bottom=0,
@@ -110,6 +115,7 @@ class PlayersView(ft.Stack):
                 str(err) if isinstance(err, ValueError) else "Impossibile caricare i giocatori, riprova")
             self.table_area.controls = [ft.Text(message, color="red"),
                                         ft.TextButton("Riprova", icon=ft.Icons.REFRESH, on_click=self.retry)]
+            self.grid_keys = None  # la griglia non c'è più: _render_table la ricostruisce
             self._update()
         finally:
             await self._busy(False)
@@ -119,15 +125,16 @@ class PlayersView(ft.Stack):
 
     # --- Eventi ---
 
-    def on_filter(self, e=None) -> None:
+    async def on_filter(self, e=None) -> None:
         self.page_index = 0
         self._apply()
+        await self._scroll_top()
 
     def on_columns(self, e) -> None:
         self.all_columns = bool(self.columns_switch.value)
         self._apply()
 
-    def on_sort(self, e) -> None:
+    async def on_sort(self, e) -> None:
         key = e.control.data
         # Prima pressione: numeri dal più alto, testi in ordine alfabetico; la seconda inverte
         if key == self.sort_key:
@@ -136,10 +143,12 @@ class PlayersView(ft.Stack):
             self.sort_key, self.descending = key, key not in TEXT_KEYS
         self.page_index = 0
         self._apply()
+        await self._scroll_top()
 
-    def on_page_change(self, e) -> None:
+    async def on_page_change(self, e) -> None:
         self.page_index += e.control.data
         self._render_table()
+        await self._scroll_top()
 
     def show_legend(self, e) -> None:
         rows = [ft.Text(f"{c.label}: {c.tooltip}", size=12) for c in COLUMNS]
@@ -166,63 +175,58 @@ class PlayersView(ft.Stack):
         self.rows = query(self.lines, flt, self.sort_key, self.descending)
         self._render_table()
 
-    def _name_cell(self, line: PlayerLine) -> ft.Control:
-        """Nome con menu delle azioni: un tocco apre il menu, non cambia schermata."""
-        offer = ft.PopupMenuItem(content=ft.Text("Offerta" if line.free_agent else f"Offerta (è di {line.fteam})"),
-                                 icon=ft.Icons.SWAP_HORIZ, data=line.name, on_click=self.offer,
-                                 disabled=not line.free_agent or self.on_offer is None)
-        return ft.PopupMenuButton(
-            content=ft.Text(line.name, size=13, weight=ft.FontWeight.BOLD, max_lines=1,
-                            overflow=ft.TextOverflow.ELLIPSIS, color="white" if line.free_agent else "amber"),
-            items=[offer], tooltip="Azioni", padding=0)
-
-    def _cell(self, c: Column, content: ft.Control, height: int, **kwargs) -> ft.Container:
-        """Cella a larghezza fissa: la stessa per intestazione e righe, così le colonne restano allineate."""
-        return ft.Container(content=content, width=self.widths.get(c.key, 60), height=height,
-                            padding=ft.Padding.symmetric(horizontal=CELL_PAD),
-                            alignment=(ft.alignment.Alignment.CENTER_LEFT if c.key in TEXT_KEYS
-                                       else ft.alignment.Alignment.CENTER_RIGHT), **kwargs)
-
     def _heading(self, c: Column) -> ft.Container:
-        """Intestazione cliccabile per ordinare, con la freccia sulla colonna ordinata."""
+        """Intestazione cliccabile per ordinare; la freccia (in self.arrows) si accende sulla colonna ordinata."""
         label = ft.Text(c.label, size=12, weight=ft.FontWeight.BOLD, max_lines=1)
-        sorted_here = c.key == self.sort_key
-        arrow = ft.Icon(ft.Icons.ARROW_DOWNWARD if self.descending else ft.Icons.ARROW_UPWARD, size=14,
-                        visible=sorted_here)
+        arrow = self.arrows[c.key] = ft.Icon(ft.Icons.ARROW_DOWNWARD, size=14, visible=False)
         numeric = c.key not in TEXT_KEYS
-        return self._cell(c, ft.Row([arrow, label] if numeric else [label, arrow], spacing=2, tight=True),
-                          HEADING_HEIGHT, data=c.key, on_click=self.on_sort, tooltip=c.tooltip)
+        return cell_box(c, self.widths, ft.Row([arrow, label] if numeric else [label, arrow], spacing=2, tight=True),
+                        HEADING_HEIGHT, data=c.key, on_click=self.on_sort, tooltip=c.tooltip)
+
+    def _build_grid(self, columns: list[Column]) -> None:
+        """
+        Griglia fatta a mano (DataTable di Flet non sa tenere ferma l'intestazione): l'intestazione sta fuori
+        dalla lista che scorre in verticale, tutto insieme scorre in orizzontale. Le PAGE_SIZE righe si creano
+        qui una volta sola (di nuovo solo se cambiano le colonne): pagine, filtri e ordinamento ne cambiano
+        i valori, così ogni tocco spedisce al browser pochi KB invece di migliaia di controlli nuovi.
+        """
+        self.grid_keys = [c.key for c in columns]
+        self.arrows = {}
+        header = ft.Container(ft.Row([self._heading(c) for c in columns], spacing=0), border=GRID_LINE,
+                              padding=ft.Padding.symmetric(horizontal=1))
+        self.pool = [PlayerRow(columns, self.widths, self.offer, self.on_offer is not None)
+                     for _ in range(PAGE_SIZE)]
+        self.body = ft.ListView(expand=True, controls=[row.control for row in self.pool])
+        width = sum(self.widths.get(c.key, 60) for c in columns) + 2
+        self.table_area.controls = [ft.Row(
+            [ft.Column([header, self.body], width=width, spacing=0)],
+            scroll=ft.ScrollMode.AUTO, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH)]
 
     def _render_table(self) -> None:
         columns = self._visible_columns()
+        if self.grid_keys != [c.key for c in columns]:
+            self._build_grid(columns)
         pages = page_count(len(self.rows))
         self.page_index = min(max(self.page_index, 0), pages - 1)
         visible = page(self.rows, self.page_index)
 
-        def cell(line: PlayerLine, c: Column) -> ft.Container:
-            if c.key == "name":
-                return self._cell(c, self._name_cell(line), ROW_HEIGHT)
-            color = {"OUT": "red_400", "DTD": "amber"}.get(line.inj) if c.key == "inj" else None
-            return self._cell(c, ft.Text(line.text(c), size=13, color=color, max_lines=1), ROW_HEIGHT)
+        for i, row in enumerate(self.pool):
+            row.show(visible[i] if i < len(visible) else None)
+        for key, arrow in self.arrows.items():
+            arrow.visible = key == self.sort_key
+            arrow.icon = ft.Icons.ARROW_DOWNWARD if self.descending else ft.Icons.ARROW_UPWARD
 
-        # Griglia fatta a mano: DataTable di Flet non sa tenere ferma l'intestazione. L'intestazione sta fuori
-        # dalla lista che scorre in verticale; tutto insieme scorre in orizzontale, così le colonne restano allineate.
-        header = ft.Container(ft.Row([self._heading(c) for c in columns], spacing=0), border=GRID_LINE,
-                              padding=ft.Padding.symmetric(horizontal=1))
-        body = ft.ListView(expand=True, controls=[
-            ft.Container(ft.Row([cell(line, c) for c in columns], spacing=0), border=GRID_LINE,
-                         padding=ft.Padding.symmetric(horizontal=1))
-            for line in visible])
-        width = sum(self.widths.get(c.key, 60) for c in columns) + 2
         start = self.page_index * PAGE_SIZE
         self.page_text.value = (f"{start + 1}–{start + len(visible)} di {len(self.rows)}"
                                 if self.rows else "Nessun giocatore")
         self.prev_button.disabled = self.page_index == 0
         self.next_button.disabled = self.page_index >= pages - 1
-        self.table_area.controls = [ft.Row(
-            [ft.Column([header, body], width=width, spacing=0)],
-            scroll=ft.ScrollMode.AUTO, expand=True, vertical_alignment=ft.CrossAxisAlignment.STRETCH)]
         self._update()
+
+    async def _scroll_top(self) -> None:
+        """Righe riusate: la lista non riparte da sola dall'alto quando cambiano pagina, filtri o ordine."""
+        if self.body is not None and on_page(self.body):
+            await self.body.scroll_to(offset=0, duration=0)
 
     async def _busy(self, on: bool) -> None:
         self.loading.visible = on
@@ -234,6 +238,65 @@ class PlayersView(ft.Stack):
     def _update(self) -> None:
         if on_page(self):
             self.update()
+
+
+INJURY_COLORS = {"OUT": "red_400", "DTD": "amber"}
+
+
+def cell_box(c: Column, widths: dict[str, float], content: ft.Control, height: int, **kwargs) -> ft.Container:
+    """Cella a larghezza fissa: la stessa per intestazione e righe, così le colonne restano allineate."""
+    return ft.Container(content=content, width=widths.get(c.key, 60), height=height,
+                        padding=ft.Padding.symmetric(horizontal=CELL_PAD),
+                        alignment=(ft.alignment.Alignment.CENTER_LEFT if c.key in TEXT_KEYS
+                                   else ft.alignment.Alignment.CENTER_RIGHT), **kwargs)
+
+
+class PlayerRow:
+    """
+    Una riga riusabile della tabella (pool di oggetti): i controlli si creano una volta, show() ne cambia solo
+    i valori. In Flet sostituire controlli costa molto più che cambiarne una proprietà, soprattutto sul web.
+    """
+
+    def __init__(self, columns: list[Column], widths: dict[str, float],
+                 on_offer: Callable[[Any], Awaitable[None]], can_offer: bool):
+        self.columns = columns
+        self.can_offer = can_offer
+        self.texts: dict[str, ft.Text] = {}
+        self.name: ft.Text | None = None
+        cells = []
+        for c in columns:
+            if c.key == "name":
+                # Nome con menu delle azioni: un tocco apre il menu, non cambia schermata
+                self.name = ft.Text("", size=13, weight=ft.FontWeight.BOLD, max_lines=1,
+                                    overflow=ft.TextOverflow.ELLIPSIS)
+                self.offer_text = ft.Text("Offerta")
+                self.offer_item = ft.PopupMenuItem(content=self.offer_text, icon=ft.Icons.SWAP_HORIZ,
+                                                   on_click=on_offer)
+                content = ft.PopupMenuButton(content=self.name, items=[self.offer_item], tooltip="Azioni",
+                                             padding=0)
+            else:
+                content = self.texts[c.key] = ft.Text("", size=13, max_lines=1)
+            cells.append(cell_box(c, widths, content, ROW_HEIGHT))
+        self.control = ft.Container(ft.Row(cells, spacing=0), border=GRID_LINE,
+                                    padding=ft.Padding.symmetric(horizontal=1), visible=False)
+
+    def show(self, line: PlayerLine | None) -> None:
+        """Mostra il giocatore nella riga; None nasconde la riga (ultima pagina più corta)."""
+        self.control.visible = line is not None
+        if line is None:
+            return
+        if self.name is not None:
+            self.name.value = line.name
+            self.name.color = "white" if line.free_agent else "amber"
+            self.offer_text.value = "Offerta" if line.free_agent else f"Offerta (è di {line.fteam})"
+            self.offer_item.data = line.name
+            self.offer_item.disabled = not line.free_agent or not self.can_offer
+        for c in self.columns:
+            text = self.texts.get(c.key)
+            if text is not None:
+                text.value = line.text(c)
+                if c.key == "inj":
+                    text.color = INJURY_COLORS.get(line.inj)
 
 
 def column_widths(lines: list[PlayerLine]) -> dict[str, float]:
