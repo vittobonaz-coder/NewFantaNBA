@@ -20,7 +20,8 @@ Bonkest è una lega privata di fantabasket NBA a **8 squadre**.
 - Colonne della classifica: **Pt** punti classifica, **V** vittorie, **P** sconfitte, **MP** giornate con il
   miglior punteggio, **PF** punti fatti, **PS** punti subiti.
 - A pari punti in classifica non c'è uno spareggio: con i decimali dei punteggi è quasi impossibile.
-- **Sfida in parità:** [DA COMPLETARE]
+- **Sfida in parità** (stesso punteggio, decimali compresi): la vittoria va alla squadra **più indietro in
+  classifica** all'inizio della giornata.
 - **Quota e premi:** iscrizione **20 €** a testa. Premi: **100 €** al primo, **40 €** al secondo,
   **20 €** al terzo.
 
@@ -134,6 +135,3 @@ L'app scarica i dati all'avvio. Chiudila e riaprila; senza connessione mostra gl
 **Ho dimenticato la password.**
 Non si può recuperare: chiedi all'amministratore della lega di impostarne una temporanea, poi cambiala da
 *Impostazioni → Gestione Profilo*.
-
-**Uso un iPhone.**
-[DA COMPLETARE]
