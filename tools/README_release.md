@@ -307,10 +307,11 @@ Actions → "Rilascio app" → **Run workflow** e scrivi il tag. (Questo pulsant
 Serve quando solo `Bonkest-Setup.exe` va rifatto (es. Defender lo blocca) e la versione resta la stessa.
 
 1. Actions → "Rilascio app" → **Run workflow** → tag della release (es. `v1.0.3`) → **Run workflow**.
-   - Ricompila tutto dallo stesso codice. Il blocco finale `release` diventerà **rosso** ("release already
-     exists"): è normale, la release pubblicata non viene toccata.
-2. Quando il blocco `windows` è verde: apri l'esecuzione, in fondo alla pagina sotto **Artifacts** scarica
-   `windows` (uno zip, serve l'accesso a GitHub) ed estrai `Bonkest-Setup.exe` in `Download`.
+   - Ricompila tutto dallo stesso codice. La release pubblicata non viene toccata: il blocco `release` crea
+     una **nuova bozza** con lo stesso nome e lo stesso tag (GitHub lo permette per le bozze).
+2. Quando l'esecuzione è verde, prendi `Bonkest-Setup.exe` dalla nuova bozza in Releases (come in 3.2-bis),
+   oppure dalla pagina **Summary** dell'esecuzione, in fondo sotto **Artifacts** → `windows` (uno zip da
+   estrarre). Serve l'accesso a GitHub. **Non pubblicare** la bozza: alla fine cancellala (Edit → Delete).
 3. Controllalo con 3.3-bis punto 3. Se è ancora segnalato puoi rilanciare il punto 1 (ogni build è diversa).
 4. Releases → la release → **Edit** → negli Assets elimina il vecchio `Bonkest-Setup.exe` (icona del cestino),
    trascina il nuovo → **Update release**. Il link `…/releases/latest/download/Bonkest-Setup.exe` dell'app porta
