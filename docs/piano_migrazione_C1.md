@@ -340,6 +340,17 @@ Aggiornare a fine di ogni fase: data, cosa è stato fatto, commit, cosa resta da
   GitHub verde con `v1.0.0-rc.11` (Xcode più recente, app universale Intel + Apple Silicon, macOS 11+).
   Da fare: migrazione `sql/2026-11_fase6_app_release_macos.sql`; prova dell'amico col Mac (Monterey 12.7.6);
   poi rilascio 1.0.1 con le tre app e OK per `main`.
+- **Rilascio 1.0.3 (08/12/2026), Android e Windows.** La 1.0.2 non è mai stata pubblicata: le sue novità sono nella
+  1.0.3 (`docs/novita/1.0.3.md`). Contiene la tabella Giocatori (intestazione fissa, righe riusate), il punteggio di
+  ogni partita nel dettaglio del giocatore (RPC `game_scores`), la Guida al posto del Regolamento e i nuovi pesi dalla
+  giornata 8. `v1.0.3-rc.1` provata da te su Android e Windows (APK: "errore di analisi" risolto riavviando il
+  telefono; il file era integro e firmato come la 1.0.1). Con il tuo OK `main` = `45d6ff5f` e tag `v1.0.3`.
+  - **Da fare da te:** Publish release della bozza "Bonkest 1.0.3"; solo dopo
+    `update public.app_release set latest_version = '1.0.3', updated_at = now();`; avviso alla lega; facoltativo,
+    cancellare le bozze `v1.0.3-rc.1` e "Bonkest 1.0.2".
+  - L'app Mac resta in prova: la build `macos` esce nella bozza, ma `'macos'` non è in `APP_PLATFORMS` (niente barra
+    degli aggiornamenti sul Mac) e la migrazione `sql/2026-11_fase6_app_release_macos.sql` va eseguita prima di
+    distribuirla.
 
 ## Decisioni prese
 
