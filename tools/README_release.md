@@ -232,6 +232,36 @@ git push origin v1.0.1
 - `checkout` + `pull`: ti metti su `main` aggiornato, così il tag punta al codice che è davvero in produzione.
 - Il resto come al punto 3.2; la release è in bozza ma **non** pre-release.
 
+### 3.3-bis Controllo di Defender sull'installer (prima di pubblicare)
+
+**Perché:** l'installer non è firmato e Microsoft Defender può scambiarlo per un virus (è successo con la 1.0.3:
+`Trojan:Win32/Wacatac.B!ml`, dove `!ml` vuol dire "giudizio automatico del modello statistico", non un virus
+vero: VirusTotal 0/68). Se lo scopri tu prima della lega, nessuno vede il blocco.
+
+1. Scarica `Bonkest-Setup.exe` dalla bozza (vedi 3.2-bis). Se Defender lo cancella subito, il controllo è già
+   fallito: vai al punto 4.
+2. Aggiorna le definizioni di Defender (se dà errore di permessi: *Sicurezza di Windows → Protezione da virus e
+   minacce → Aggiornamenti della protezione → Verifica disponibilità aggiornamenti*):
+   ```powershell
+   & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate
+   ```
+3. Analizza solo quel file, senza cancellarlo (`-ScanType 3` = un file solo, `-DisableRemediation` = segnala e
+   basta):
+   ```powershell
+   & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$env:USERPROFILE\Downloads\Bonkest-Setup.exe" -DisableRemediation
+   ```
+   - `found no threats`: tutto a posto, pubblica.
+   - `found 1 threats`: è il falso positivo. Due strade, anche insieme:
+4. **Se è segnalato:**
+   - **segnalalo a Microsoft** come falso positivo: https://www.microsoft.com/wdsi/filesubmission → *Home
+     customer* → *Incorrectly detected as malware*, carica il file. La risposta (di solito 1-3 giorni) compare
+     nella pagina della segnalazione; poche ore dopo la correzione arriva a tutti i PC da sola;
+   - **ricompila solo l'installer** (vedi "Sostituire l'installer" più sotto): un nuovo build ha un'altra impronta
+     e il modello lo giudica da capo. Non è garantito che passi: controlla di nuovo con il punto 3.
+   - Intanto puoi pubblicare e avvisare solo Android (`... where platform = 'android'` al punto 3.5).
+- **Attenzione:** se in passato hai premuto *Consenti nel dispositivo* per quel file, Defender non lo cancella più
+  quando lo riscarichi, ma il comando del punto 3 lo segnala ancora. Fa fede il comando.
+
 ### 3.4 Pubblicare la bozza
 
 GitHub → **Releases** → la bozza → **Edit** → controlla i file → **Publish release**.
@@ -271,6 +301,23 @@ git push origin --delete v1.0.1-rc.1
 Se il workflow fallisce a metà o va ripetuto: cancella l'eventuale bozza su GitHub (Releases → bozza → Delete), poi
 Actions → "Rilascio app" → **Run workflow** e scrivi il tag. (Questo pulsante compare solo quando il workflow è su
 `main`; prima, si fa una nuova `rc`.)
+
+### Sostituire l'installer di una release già pubblicata
+
+Serve quando solo `Bonkest-Setup.exe` va rifatto (es. Defender lo blocca) e la versione resta la stessa.
+
+1. Actions → "Rilascio app" → **Run workflow** → tag della release (es. `v1.0.3`) → **Run workflow**.
+   - Ricompila tutto dallo stesso codice. Il blocco finale `release` diventerà **rosso** ("release already
+     exists"): è normale, la release pubblicata non viene toccata.
+2. Quando il blocco `windows` è verde: apri l'esecuzione, in fondo alla pagina sotto **Artifacts** scarica
+   `windows` (uno zip, serve l'accesso a GitHub) ed estrai `Bonkest-Setup.exe` in `Download`.
+3. Controllalo con 3.3-bis punto 3. Se è ancora segnalato puoi rilanciare il punto 1 (ogni build è diversa).
+4. Releases → la release → **Edit** → negli Assets elimina il vecchio `Bonkest-Setup.exe` (icona del cestino),
+   trascina il nuovo → **Update release**. Il link `…/releases/latest/download/Bonkest-Setup.exe` dell'app porta
+   subito al file nuovo.
+5. Aggiorna `SHA256SUMS.txt`: calcola l'impronta con
+   `(Get-FileHash "$env:USERPROFILE\Downloads\Bonkest-Setup.exe").Hash.ToLower()`, scarica il vecchio
+   `SHA256SUMS.txt`, sostituisci la riga di `Bonkest-Setup.exe`, ricaricalo al posto del vecchio.
 
 ---
 

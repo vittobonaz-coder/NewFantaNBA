@@ -15,6 +15,10 @@ Stesso account e stessi dati su telefono, PC e versione web.
    un'azienda, è normale).
 3. Bonkest si apre dal menu Start. In alternativa c'è **bonkest-windows.zip**: estrailo dove vuoi e avvia
    `bonkest.exe`.
+4. Se **Sicurezza di Windows** cancella il file dicendo che contiene un virus (es. "Trojan:Win32/Wacatac"): è un
+   falso allarme, capita ai programmi nuovi e non firmati. Riprova il giorno dopo (Microsoft corregge da sola),
+   oppure: *Sicurezza di Windows → Protezione da virus e minacce → Cronologia protezione* → la voce di
+   Bonkest → *Azioni* → **Consenti nel dispositivo**, poi riscarica il file.
 
 ### Mac (macOS 11 Big Sur o più recente)
 1. Scarica **Bonkest-macOS.zip**: Safari di solito lo estrae da solo, altrimenti doppio clic sullo zip.
