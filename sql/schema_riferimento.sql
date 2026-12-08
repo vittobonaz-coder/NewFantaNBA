@@ -416,3 +416,11 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --   RPC (SECURITY DEFINER, search_path vuoto):
 --     game_scores(p_gameweek)           anon, authenticated   {"<id NBA>": [[data italiana, casa, trasferta, fpts], ...]}
 --                                                             solo giocatori in lineup_players della giornata; {} se nulla
+
+
+-- =====================================================================================================
+-- NUOVI PESI DEL PUNTEGGIO (sql/2026-12_nuovi_pesi_punteggio.sql)
+-- =====================================================================================================
+--   Nessuna modifica allo schema. player_stats.fpts ricalcolato su tutto lo storico con rubata +2, stoppata +2,
+--   palla persa -2 (pesi attuali, come statistiche.py). lineup_players.score e matchups NON cambiano: nei punteggi
+--   della lega i pesi nuovi valgono dalla giornata 8 (data NBA 2026-12-08, fanta_obj.weights_for).

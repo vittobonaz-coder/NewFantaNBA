@@ -15,6 +15,30 @@ ROSTER_SIZE = 15
 # Moltiplicatori del punteggio per ruolo (unica fonte: usati dalla UI e dal cron job)
 ROLE_MULTIPLIERS = {"STARTER": 1.0, "SIXTH": 1.0, "BENCH": 0.75, "RESERVE": 0.0}
 
+@dataclass(frozen=True)
+class ScoringWeights:
+    """
+    Pesi del fanta-punteggio cambiati durante la stagione (pattern Strategy in forma leggera: il calcolo è uno,
+    i pesi si scelgono per data). Gli altri pesi non sono mai cambiati e restano scritti in calculate_score.
+    """
+    steal: float
+    block: float
+    turnover: float
+
+
+WEIGHTS_UNTIL_GW7 = ScoringWeights(steal=2.5, block=2.5, turnover=-1.5)
+CURRENT_WEIGHTS = ScoringWeights(steal=2.0, block=2.0, turnover=-2.0)
+# Prima data NBA con i pesi attuali: prima notte della giornata 8 (data italiana 09/12/2026). Decisione dell'08/12.
+CURRENT_WEIGHTS_FROM = "2026-12-08"
+
+
+def weights_for(game_date: str | None) -> ScoringWeights:
+    """Pesi in vigore per una partita (data NBA "YYYY-MM-DD"); senza data valgono quelli attuali."""
+    if game_date and str(game_date)[:10] < CURRENT_WEIGHTS_FROM:
+        return WEIGHTS_UNTIL_GW7
+    return CURRENT_WEIGHTS
+
+
 def has_played(score) -> bool:
     """True se lo score rappresenta una partita già giocata (anche con 0 punti o DNP)."""
     return score is not None
@@ -73,11 +97,15 @@ class Player:
         
         return "/".join(clean_parts)
 
-    def calculate_score(self, boxscores: list[dict], target_date: str = None, average: bool = False) -> float | None:
+    def calculate_score(self, boxscores: list[dict], target_date: str = None, average: bool = False,
+                        weights: ScoringWeights | None = None) -> float | None:
         """
         Riceve una lista di boxscores (dizionari) e calcola il punteggio del giocatore.
         :param boxscores: Lista dei boxscore di gara.
         :param target_date: Opzionale. Se specificata, valuta solo le partite con GAME_DATE corrispondente.
+        :param weights: Pesi di rubate, stoppate e palle perse. None = quelli in vigore alla data della partita
+                        (punteggi della lega); le statistiche passano CURRENT_WEIGHTS (tutta la stagione con le
+                        regole di oggi).
         :param average: Se True calcola la media su tutte le gare trovate.
                         Se False somma i punteggi ottenuti nel target selezionato.
         """
@@ -129,6 +157,7 @@ class Player:
                 fta = get_num("FTA", 0)
                 pm = get_num("PLUS_MINUS", 0.0, is_float=True)
                 wl_str = game.get("WL", "L")
+                w = weights or weights_for(game.get("GAME_DATE"))
 
                 # Algoritmo di base
                 current_score = (
@@ -136,9 +165,9 @@ class Player:
                     dreb * 1.0 +                    # Rimbalzo difensivo (+1)
                     oreb * 1.25 +                   # Rimbalzo offensivo (+1.25)
                     ast * 1.5 +                     # Assist (+1.5)
-                    stl * 2.0 +                     # Steal (+2, dal 08/12/2026; prima +2.5)
-                    blk * 2.0 +                     # Stoppata (+2, dal 08/12/2026; prima +2.5)
-                    tov * -2.0 +                    # Palla persa (-2, dal 08/12/2026; prima -1.5)
+                    stl * w.steal +                 # Steal (+2; +2.5 fino alla giornata 7)
+                    blk * w.block +                 # Stoppata (+2; +2.5 fino alla giornata 7)
+                    tov * w.turnover +              # Palla persa (-2; -1.5 fino alla giornata 7)
                     (fgm - fga) * 1.0 +             # Tiro sbagliato (-1 per ogni errore)
                     (ftm - fta) * 1.0 +             # Tiro libero sbagliato (-1 per ogni errore)
                     (pm / 5.0)                      # Plus/Minus (PM/5) - ora protetto da TypeError

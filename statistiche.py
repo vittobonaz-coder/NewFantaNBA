@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from fanta_obj import Player
+from fanta_obj import CURRENT_WEIGHTS, Player
 
 
 def _minutes(value: Any) -> int:
@@ -33,7 +33,9 @@ def stat_row(box: dict, team_map: dict[str, str] | None = None) -> dict:
     team_map: sigle ESPN -> sigle NBA (es. "GS" -> "GSW"), come in nba_players.nba_team.
     """
     pid = int(box["PLAYER_ID"])
-    fpts = Player(id=pid).calculate_score([box], target_date=box.get("GAME_DATE"))
+    # Pesi attuali anche per le partite passate: la tabella Giocatori confronta tutta la stagione con le regole
+    # di oggi (lo storico è stato ricalcolato con sql/2026-12_nuovi_pesi_punteggio.sql)
+    fpts = Player(id=pid).calculate_score([box], target_date=box.get("GAME_DATE"), weights=CURRENT_WEIGHTS)
     return {
         "player_id": pid,
         "game_id": str(box["GAME_ID"]),

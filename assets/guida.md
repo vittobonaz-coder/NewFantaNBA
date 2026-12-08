@@ -31,6 +31,10 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
 
 [[TABELLE_PUNTEGGI]]
 
+- **Dalla giornata 8** rubata e stoppata valgono **+2** (prima +2,5) e la palla persa **-2** (prima -1,5).
+  Le giornate 1-7 restano con i punteggi di allora. La tabella *Giocatori* e il punteggio di ogni partita usano
+  i valori nuovi per tutta la stagione, così i giocatori si confrontano con le regole di oggi.
+
 - **Bonus a scaglioni:**
   - triple: da 3 triple in su prendi un punto per tripla (3 triple +3, 4 triple +4…);
   - punti: da 30 punti in su prendi un punto ogni 10 (30 punti +3, 40 punti +4…).
