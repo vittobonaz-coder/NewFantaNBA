@@ -136,9 +136,9 @@ class Player:
                     dreb * 1.0 +                    # Rimbalzo difensivo (+1)
                     oreb * 1.25 +                   # Rimbalzo offensivo (+1.25)
                     ast * 1.5 +                     # Assist (+1.5)
-                    stl * 2.5 +                     # Steal (+2.5)
-                    blk * 2.5 +                     # Stoppata (+2.5)
-                    tov * -1.5 +                    # Palla persa (-1.5)
+                    stl * 2.0 +                     # Steal (+2, dal 08/12/2026; prima +2.5)
+                    blk * 2.0 +                     # Stoppata (+2, dal 08/12/2026; prima +2.5)
+                    tov * -2.0 +                    # Palla persa (-2, dal 08/12/2026; prima -1.5)
                     (fgm - fga) * 1.0 +             # Tiro sbagliato (-1 per ogni errore)
                     (ftm - fta) * 1.0 +             # Tiro libero sbagliato (-1 per ogni errore)
                     (pm / 5.0)                      # Plus/Minus (PM/5) - ora protetto da TypeError

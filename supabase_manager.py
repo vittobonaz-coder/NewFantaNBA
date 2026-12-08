@@ -844,6 +844,16 @@ class SupabaseSync:
         run_parallel([update(c["nba_player_id"], {"slot": c["slot"], "role": c["role"], "auto_sub": c["auto_sub"]})
                       for c in changes])
 
+    def get_matchups_for_gameweek(self, gameweek: int) -> list[dict]:
+        """Sfide della giornata con punteggi e nomi delle squadre (home_team / away_team = {"name"})."""
+        return (
+            self.supabase.table("matchups")
+            .select("home_score, away_score, "
+                    "home_team:fanta_teams!home_team_id(name), away_team:fanta_teams!away_team_id(name)")
+            .eq("gameweek", gameweek)
+            .execute()
+        ).data or []
+
     def set_gameweek_played(self, gameweek: int, was_played: bool = True) -> None:
         """Imposta was_played per tutti i matchups della gameweek."""
         self.supabase.table("matchups").update({"was_played": was_played}).eq("gameweek", gameweek).execute()

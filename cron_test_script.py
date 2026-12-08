@@ -304,7 +304,33 @@ def close_gameweek(sync: SupabaseSync, gameweek: int, dry_run: bool) -> list[str
     sync.align_lineups_with_starters(gameweek, dry_run)
     if not dry_run:
         sync.set_gameweek_played(gameweek)
+    warn_tied_matchups(sync, gameweek)
     return errors
+
+
+def tied_matchups(matchups: list[dict]) -> list[str]:
+    """Sfide finite in parità (stesso punteggio al centesimo), come "Casa - Trasferta 306.93"."""
+    tied = []
+    for m in matchups:
+        home, away = m.get("home_score"), m.get("away_score")
+        if home is not None and away is not None and float(home) > 0 and round(float(home), 2) == round(float(away), 2):
+            names = [(m.get(k) or {}).get("name", "?") for k in ("home_team", "away_team")]
+            tied.append(f"{names[0]} - {names[1]} {float(home):.2f}")
+    return tied
+
+
+def warn_tied_matchups(sync: SupabaseSync, gameweek: int) -> None:
+    """
+    Sfida in parità: la classifica (v_standings) non la assegna a nessuno; per regolamento vince la squadra più
+    indietro in classifica a inizio giornata, con una rettifica manuale (sql/procedura_parita.sql). Qui solo l'avviso
+    nel log: non è un errore del run (il mercato aspetta un daily riuscito).
+    """
+    try:
+        for match in tied_matchups(sync.get_matchups_for_gameweek(gameweek)):
+            print(f"AVVISO: GW {gameweek} sfida in parità {match}: serve la rettifica manuale "
+                  f"(sql/procedura_parita.sql)")
+    except Exception as e:
+        print(f"AVVISO: controllo delle parità della GW {gameweek} non riuscito ({e})")
 
 
 def close_overdue_gameweeks(sync: SupabaseSync, today: str, dry_run: bool) -> list[str]:

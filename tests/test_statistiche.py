@@ -8,8 +8,9 @@ BOX = {"PLAYER_ID": 1, "GAME_ID": "401", "GAME_DATE": "2026-11-20", "MATCHUP": "
 
 def test_riga_con_fanta_punteggio_della_lega():
     row = stat_row(BOX, {"GS": "GSW"})
-    # 27 + 9 + 1.25 + 10.5 + 2.5 - 4.5 - 10 - 1 + 1.6 = 36.35; +3 triple; +5 doppia doppia = 44.35; x1.05 vittoria
-    assert row["fpts"] == round(44.35 * 1.05, 2)
+    # 27 + 9 + 1.25 + 10.5 + 2 (rubata) - 6 (3 perse) - 10 - 1 + 1.6 = 34.35; +3 triple; +5 doppia doppia = 42.35;
+    # x1.05 vittoria. Pesi dal 08/12/2026: rubata e stoppata +2, palla persa -2
+    assert row["fpts"] == round(42.35 * 1.05, 2)
     assert row["team"] == "GSW" and row["min"] == 34 and row["plus_minus"] == 8 and row["game_id"] == "401"
 
 
