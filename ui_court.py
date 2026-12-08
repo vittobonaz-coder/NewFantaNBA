@@ -17,6 +17,11 @@ from mercato import MarketService
 from ui_mercato import MarketView
 from giocatori import PlayersTableStore
 from ui_giocatori import PlayersView
+from punteggi_partita import GameScores, GameScoresStore, game_lines
+
+# Punteggi per partita del dettaglio giocatore: uno store per processo (dati uguali per tutti); la cache vale
+# fino al prossimo aggiornamento dei dati dell'app (ora dell'ultima sincronizzazione)
+GAME_SCORES = GameScoresStore(rest.rpc, league_cache.last_sync)
 
 
 ROLE_CONFIGS = {
@@ -212,9 +217,13 @@ class PlayerCard(ft.Container):
         games = self.games
         return [dot(g["status"]) for g in games] + [ft.Text(f"{len(games)}G", size=9, color="grey")]
 
-    def show_games(self):
-        """Dettaglio aperto al tocco della card: le partite NBA del giocatore nella giornata, con risultato o orario."""
-        def game_row(g):
+    def show_games(self, scores: GameScores | None, loading: bool = False) -> ft.AlertDialog:
+        """
+        Dettaglio aperto al tocco della card: le partite NBA del giocatore nella giornata, con risultato o orario
+        e punteggio fanta grezzo di ogni partita (in evidenza la migliore, che è quella che conta).
+        scores None con loading: punteggi in arrivo (Court.handle_card_click chiama poi fill_game_scores).
+        """
+        def game_row(g, score_text):
             day = datetime.strptime(g["date"], "%Y-%m-%d")
             own, opp = g["own_score"], g["opp_score"]
             if g["status"] in ("final", "in_progress") and own is not None and opp is not None:
@@ -224,25 +233,58 @@ class PlayerCard(ft.Container):
                 result = "Rinviata"
             else:
                 result = g.get("time") or "-"
+            # Larghezze per stare nel popup di un telefono stretto (~245 dp utili). Una partita in corso non ha
+            # punteggio: il risultato prende anche lo spazio della colonna punteggi
+            live = g["status"] == "in_progress"
             return ft.Row([
-                ft.Text(f"{WEEKDAYS_IT[day.weekday()][:3]} {day:%d/%m}", size=13, color="grey", width=75),
-                ft.Text(f"{'vs' if g['home'] else '@'} {g['opponent']}", size=13, weight="bold", width=65),
-                ft.Text(result, size=13, color="amber" if g["status"] == "final" else None),
-            ], spacing=6)
+                ft.Text(f"{WEEKDAYS_IT[day.weekday()][:3]} {day:%d/%m}", size=13, color="grey", width=67,
+                        no_wrap=True),
+                ft.Text(f"{'vs' if g['home'] else '@'} {g['opponent']}", size=13, weight="bold", width=50,
+                        no_wrap=True),
+                ft.Text(result, size=13, width=112 if live else 68, no_wrap=True),
+            ] + ([] if live else [score_text]), spacing=6)
 
         games = self.games
+        # Colonna dei punteggi: controlli creati una volta, fill_game_scores ne cambia solo i valori
+        self._score_texts = [ft.Text("", size=13, width=38, text_align=ft.TextAlign.RIGHT) for _ in games]
+        self._score_note = ft.Text("In ambra la partita migliore: è quella che conta", size=11, color="grey",
+                                   visible=False)
+        self._fill_score_texts(scores, loading)
         count = f"{len(games)} partit{'a' if len(games) == 1 else 'e'}"
         dialog = ft.AlertDialog(
             title=ft.Text(self.player.name, size=18, weight="bold"),
             content=ft.Column(
                 [ft.Text(f"{self.player.team_abbreviation} · {count}", size=12, color="grey")]
                 + self.injury_rows()
-                + ([game_row(g) for g in games] or [ft.Text("Nessuna partita in questa giornata", color="grey")]),
+                + ([game_row(g, t) for g, t in zip(games, self._score_texts)]
+                   or [ft.Text("Nessuna partita in questa giornata", color="grey")])
+                + [self._score_note],
                 tight=True, spacing=8,
             ),
             actions=[ft.TextButton("Chiudi", on_click=lambda _: self.page.pop_dialog())],
         )
         self.page.show_dialog(dialog)
+        return dialog
+
+    def _fill_score_texts(self, scores: GameScores | None, loading: bool = False):
+        """Valori della colonna punteggi: "…" sulle partite concluse finché i punteggi non arrivano."""
+        player_scores = None if scores is None else scores.get(self.player.id, {})
+        lines = game_lines(self.games, self.player.team_abbreviation, player_scores)
+        for text, line in zip(self._score_texts, lines):
+            waiting = loading and line.game.get("status") == "final"
+            text.value = "…" if waiting else line.label
+            text.weight = "bold" if line.best else None
+            text.color = "amber" if line.best else ("grey" if line.did_not_play or waiting else None)
+        self._score_note.visible = any(line.best for line in lines)
+
+    def fill_game_scores(self, dialog: ft.AlertDialog, scores: GameScores | None):
+        """Punteggi arrivati dopo l'apertura del dettaglio; niente se nel frattempo è stato chiuso."""
+        self._fill_score_texts(scores)
+        try:
+            if dialog.open:
+                dialog.update()
+        except RuntimeError:  # Dettaglio già chiuso: il controllo non è più sulla pagina
+            pass
 
     def injury_rows(self) -> list[ft.Control]:
         """Riga dell'infortunio nel dettaglio: stato, tipo e (solo per gli OUT) rientro stimato."""
@@ -568,8 +610,16 @@ class Court(ft.Column):
             return "Errore nel salvataggio della formazione, riprova", None
 
     async def handle_card_click(self, e):
-        """Dettaglio delle partite del giocatore toccato (senza velo: nessuna rete, si apre subito)."""
-        e.control.show_games()
+        """
+        Dettaglio delle partite del giocatore toccato: si apre subito (senza velo); i punteggi per partita,
+        se non sono già in memoria, arrivano dopo con una richiesta per tutta la giornata.
+        """
+        card: PlayerCard = e.control
+        scores = GAME_SCORES.cached(self.gameweek)
+        dialog = card.show_games(scores, loading=scores is None)
+        if scores is None and card.games:
+            scores = await asyncio.to_thread(GAME_SCORES.get, self.gameweek)
+            card.fill_game_scores(dialog, scores)
 
     async def handle_cancel(self, e):
         """Ripristina l'ultimo salvataggio (senza velo: nessuna rete)."""

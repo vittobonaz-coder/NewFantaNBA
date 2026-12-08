@@ -407,3 +407,12 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --   RPC (SECURITY DEFINER, search_path vuoto):
 --     players_table(p_version)          anon, authenticated   {version} se invariata, altrimenti {version, data, updated_at}
 --     refresh_players_table()           solo service_role     ricalcolo (cron)
+
+
+-- =====================================================================================================
+-- PUNTEGGI PER PARTITA (sql/2026-12_punteggi_partita.sql)
+-- =====================================================================================================
+--   Nessuna tabella nuova: legge player_stats (fpts) e nba_games (gameweek, data, squadre) con game_id.
+--   RPC (SECURITY DEFINER, search_path vuoto):
+--     game_scores(p_gameweek)           anon, authenticated   {"<id NBA>": [[data italiana, casa, trasferta, fpts], ...]}
+--                                                             solo giocatori in lineup_players della giornata; {} se nulla
