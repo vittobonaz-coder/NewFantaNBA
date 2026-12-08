@@ -18,6 +18,7 @@ from ui_mercato import MarketView
 from giocatori import PlayersTableStore
 from ui_giocatori import PlayersView
 from punteggi_partita import GameScores, GameScoresStore, game_lines
+from guida import SCORE_TABLES, load_guide
 
 # Punteggi per partita del dettaglio giocatore: uno store per processo (dati uguali per tutti); la cache vale
 # fino al prossimo aggiornamento dei dati dell'app (ora dell'ultima sincronizzazione)
@@ -1390,12 +1391,12 @@ class SettingsView(ft.Tabs):
 
         self.profile_view = ProfileView(user, team_row, on_team_renamed, on_logout)
         self.rules_filepath = str(app_paths.resource("assets/rules.json"))  # Incluso nel pacchetto
-        self.rules_view = self._build_multi_table_view(self.rules_filepath)
+        self.guide_view = self._build_guide_view()
 
         tabs = [ft.Tab(label="Gestione Profilo", icon=ft.Icons.SPORTS_BASKETBALL),
-                ft.Tab(label="Regolamento", icon=ft.Icons.MANAGE_SEARCH)]
+                ft.Tab(label="Guida", icon=ft.Icons.MENU_BOOK)]
         views = [ft.Container(content=self.profile_view, padding=0),
-                 ft.Container(content=self.rules_view, padding=10)]
+                 ft.Container(content=self.guide_view, padding=ft.Padding.symmetric(horizontal=4))]
         self.length = len(tabs)
 
         self.content = ft.Column(
@@ -1413,12 +1414,38 @@ class SettingsView(ft.Tabs):
         except Exception:
             return {}
 
-    def _build_multi_table_view(self, filepath: str):
+    def _build_guide_view(self) -> ft.Control:
+        """
+        Guida: una sezione apribile (ExpansionTile) per ogni titolo di assets/guida.md, testo in Markdown;
+        nella sezione dei punteggi le tabelle di assets/rules.json al posto del segnaposto.
+        """
+        sections = load_guide(app_paths.resource("assets/guida.md"))
+        if not sections:
+            return ft.Text("Guida non disponibile.", color=ft.Colors.RED)
+        tiles = []
+        for section in sections:
+            controls: list[ft.Control] = []
+            for part in section.parts:
+                if part == SCORE_TABLES:
+                    controls += self._score_tables(self.rules_filepath)
+                else:
+                    controls.append(ft.Markdown(part, extension_set=ft.MarkdownExtensionSet.GITHUB_WEB))
+            tiles.append(ft.ExpansionTile(
+                title=ft.Text(section.title, size=16, weight=ft.FontWeight.BOLD),
+                controls=controls,
+                controls_padding=ft.Padding.only(left=16, right=12, bottom=12),
+                expanded_cross_axis_alignment=ft.CrossAxisAlignment.START,
+                text_color=ft.Colors.AMBER,
+                icon_color=ft.Colors.AMBER,
+            ))
+        return ft.ListView(expand=True, controls=tiles, padding=ft.Padding.only(bottom=20))
+
+    def _score_tables(self, filepath: str) -> list[ft.Control]:
+        """Tabelle dei punteggi e della classifica da rules.json (stesse di prima della Guida)."""
         data = self._load_json_rules(filepath)
         if not data:
-            return ft.Text("Errore di caricamento delle regole.", color=ft.Colors.RED)
+            return [ft.Text("Errore di caricamento delle regole.", color=ft.Colors.RED)]
 
-        # view_controls = [ft.Text("Regolamento e Punteggi Ufficiali", size=18, weight=ft.FontWeight.BOLD)]
         view_controls = []
 
         for category_name, rows in data.items():
@@ -1455,7 +1482,7 @@ class SettingsView(ft.Tabs):
             view_controls.append(table)
             view_controls.append(ft.Divider(height=15, color=ft.Colors.TRANSPARENT))
 
-        return ft.ListView(expand=True, padding=5, controls=view_controls)
+        return view_controls
 
 
 class TeamView(ft.Column):

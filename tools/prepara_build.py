@@ -25,9 +25,9 @@ DEST = ROOT / "app_src"
 
 # Moduli dell'app nativa (nativa.py e tutto ciò che importa) e asset (icona, foto, regolamento)
 APP_MODULES = ["nativa.py", "app.py", "app_paths.py", "ui_court.py", "fanta_obj.py", "league_cache.py",
-               "supabase_rest.py", "time_manager.py", "nomi.py", "mercato.py", "ui_mercato.py", "giocatori.py", "ui_giocatori.py", "punteggi_partita.py", "flet_fix.py", "foto.py", "aggiornamenti.py",
+               "supabase_rest.py", "time_manager.py", "nomi.py", "mercato.py", "ui_mercato.py", "giocatori.py", "ui_giocatori.py", "punteggi_partita.py", "guida.py", "flet_fix.py", "foto.py", "aggiornamenti.py",
                "versione.py"]
-ASSET_FILES = ["icon.png", "avatar_placeholder.png", "rules.json"]
+ASSET_FILES = ["icon.png", "avatar_placeholder.png", "rules.json", "guida.md"]
 ASSET_DIRS = ["players"]
 
 # Import ammessi oltre ai moduli dell'app: libreria standard + dipendenze di pyproject.toml
