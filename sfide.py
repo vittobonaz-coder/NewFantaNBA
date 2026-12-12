@@ -51,6 +51,28 @@ def can_open(gameweek: int, current_gw: int | None) -> bool:
     return current_gw is not None and gameweek <= current_gw
 
 
+class LeagueRounds:
+    """
+    Calendario Lega visto dalla schermata della sfida: giornate apribili, sfide di una giornata e
+    "segui la squadra" (cambiando giornata si apre la sfida della squadra che si stava guardando).
+    """
+
+    def __init__(self, calendar: list[dict], current_gw: int | None):
+        self._rounds = {r["round_number"]: r for r in calendar if r.get("round_number") is not None}
+        self.gameweeks: list[int] = sorted(gw for gw in self._rounds if can_open(gw, current_gw))
+
+    def matchups(self, gameweek: int) -> list[Matchup]:
+        rows = (self._rounds.get(gameweek) or {}).get("matchups") or []
+        return [Matchup.from_calendar(gameweek, m) for m in rows]
+
+    def follow(self, gameweek: int, team: str) -> tuple[int, int]:
+        """(indice della sfida, lato 0=casa / 1=trasferta) della squadra in quella giornata; (0, 0) se non gioca."""
+        for i, m in enumerate(self.matchups(gameweek)):
+            if team in (m.home, m.away):
+                return i, 0 if m.home == team else 1
+        return 0, 0
+
+
 def teams_from_response(response: Any) -> dict[str, Team]:
     """
     Risposta della RPC (stessa forma della parte lineups dello snapshot) -> {nome squadra: Team}.

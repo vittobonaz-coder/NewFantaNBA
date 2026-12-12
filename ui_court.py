@@ -18,7 +18,7 @@ from ui_mercato import MarketView
 from giocatori import PlayersTableStore
 from ui_giocatori import PlayersView
 from punteggi_partita import GameScores, GameScoresStore, game_lines
-from sfide import Matchup, MatchupLineupsStore, can_open
+from sfide import LeagueRounds, Matchup, MatchupLineupsStore, can_open
 from ui_sfida import MatchupView
 from guida import SCORE_TABLES, load_guide
 
@@ -953,10 +953,13 @@ class RoundTabs(ft.Tabs):
 
     async def handle_arrow(self, e):
         """Frecce (PC): tab precedente o successiva."""
-        new = self.current + e.control.data
-        if not 0 <= new < len(self.rounds):
+        await self.select(self.current + e.control.data)
+
+    async def select(self, index: int) -> None:
+        """Seleziona la tab indicata (es. dalle frecce o tornando dalla schermata della sfida)."""
+        if not 0 <= index < len(self.rounds) or index == self.current:
             return
-        self.current = self.selected_index = new
+        self.current = self.selected_index = index
         self.update()
         await self.show_current()
 
@@ -977,14 +980,15 @@ class CalendarView(ft.Tabs):
         self.selected_index = 0
         self.animation_duration = 300
 
-        calendar_data = self.load_calendar()
-        if calendar_data is None:
+        calendar_data = self.calendar_data = self.load_calendar() or []
+        self.league_tabs: RoundTabs | None = None
+        if not calendar_data:
             league_view = nba_view = ft.Text("Calendario non trovato.")
         else:
             initial = next((i for i, r in enumerate(calendar_data) if r.get("round_number") == gameweek), 0)
             # Calendario Lega visibile subito: si costruisce solo la giornata iniziale
             # Barre delle giornate scorrevoli: 24 numeri non stanno nella larghezza di un telefono
-            league_view = RoundTabs(calendar_data, self.build_league_round, lazy=True,
+            league_view = self.league_tabs = RoundTabs(calendar_data, self.build_league_round, lazy=True,
                                     initial_index=initial, scrollable=True, build_initial=True, arrows=arrows)
             # Le giornate NBA si costruiscono solo quando si apre il Calendario NBA (vedi RoundTabs)
             nba_view = self.nba_tabs = RoundTabs(calendar_data, self.build_nba_round, lazy=True,
@@ -1003,6 +1007,12 @@ class CalendarView(ft.Tabs):
                 ft.TabBarView(expand=True, controls=[league_view, nba_view]),
             ],
         )
+
+    async def show_gameweek(self, gameweek: int) -> None:
+        """Porta il Calendario Lega sulla giornata indicata (es. l'ultima vista nella schermata della sfida)."""
+        index = next((i for i, r in enumerate(self.calendar_data) if r.get("round_number") == gameweek), None)
+        if self.league_tabs is not None and index is not None:
+            await self.league_tabs.select(index)
 
     async def handle_change(self, e):
         """All'apertura del Calendario NBA mostra (e alla prima volta costruisce) la giornata selezionata."""
@@ -1118,7 +1128,7 @@ class CalendarView(ft.Tabs):
 class CalendarPanel(ft.Container):
     """
     Tab Calendario: il calendario oppure, dopo il tocco su una sfida, la sua schermata (ui_sfida.MatchupView).
-    Il calendario resta in memoria: tornando indietro si ritrova sulla giornata che si stava guardando.
+    Il calendario resta in memoria; tornando indietro si apre sull'ultima giornata vista nella sfida.
     """
     def __init__(self, calendar_gw: int | None, current_gw: int | None, store: MatchupLineupsStore,
                  layout: Layout | None = None, arrows: bool = False):
@@ -1126,6 +1136,7 @@ class CalendarPanel(ft.Container):
         self.current_gw = current_gw
         self.store = store
         self.layout = layout
+        self.arrows = arrows
         self.calendar = CalendarView(calendar_gw, arrows=arrows, current_gw=current_gw,
                                      on_open_matchup=self.open_matchup)
         self.matchup_view: MatchupView | None = None
@@ -1137,22 +1148,28 @@ class CalendarPanel(ft.Container):
                      past=self.current_gw is not None and gameweek < self.current_gw)
 
     async def open_matchup(self, matchup: Matchup) -> None:
-        self.matchup_view = MatchupView(matchup, self.store,
-                                        lambda team: self.build_court(team, matchup.gameweek), self.close_matchup)
+        rounds = LeagueRounds(self.calendar.calendar_data, self.current_gw)
+        self.matchup_view = MatchupView(rounds, matchup, self.store, self.build_court, self.close_matchup,
+                                        arrows=self.arrows)
         self.content = self.matchup_view
         self.update()
         await self.matchup_view.load()
 
     async def close_matchup(self) -> None:
-        """Torna al calendario; i campi della sfida escono dalla lista dei campi da adattare alla larghezza."""
-        if self.matchup_view is None:
+        """
+        Torna al calendario, sulla giornata vista per ultima; i campi della sfida escono dalla lista dei campi
+        da adattare alla larghezza.
+        """
+        view = self.matchup_view
+        if view is None:
             return
         if self.layout is not None:
-            closed = [c for c in self.matchup_view.courts if c is not None]
+            closed = list(view.courts.values())
             self.layout.courts = [c for c in self.layout.courts if c not in closed]
         self.matchup_view = None
         self.content = self.calendar
         self.update()
+        await self.calendar.show_gameweek(view.gameweek)
 
 
 class StandingsView(ft.Column):

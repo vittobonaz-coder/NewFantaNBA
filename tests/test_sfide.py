@@ -3,7 +3,7 @@ import pytest
 
 import app_paths
 from fanta_obj import ROSTER_SIZE
-from sfide import Matchup, MatchupLineupsStore, can_open, teams_from_response
+from sfide import LeagueRounds, Matchup, MatchupLineupsStore, can_open, teams_from_response
 
 
 @pytest.fixture(autouse=True)
@@ -47,6 +47,32 @@ def test_matchup_dal_calendario():
 ])
 def test_can_open(gameweek, current, expected):
     assert can_open(gameweek, current) is expected
+
+
+CALENDAR = [
+    {"round_number": gw, "matchups": [
+        {"home_team": "Alfa", "away_team": "Beta"} if gw % 2 else {"home_team": "Beta", "away_team": "Gamma"},
+        {"home_team": "Gamma", "away_team": "Delta"} if gw % 2 else {"home_team": "Delta", "away_team": "Alfa"},
+    ]}
+    for gw in range(1, 6)
+]
+
+
+def test_league_rounds_solo_giornate_apribili():
+    assert LeagueRounds(CALENDAR, current_gw=3).gameweeks == [1, 2, 3]
+    assert LeagueRounds(CALENDAR, current_gw=None).gameweeks == []
+    assert [m.home for m in LeagueRounds(CALENDAR, 3).matchups(2)] == ["Beta", "Delta"]
+    assert LeagueRounds(CALENDAR, 3).matchups(99) == []
+
+
+@pytest.mark.parametrize("gameweek, team, expected", [
+    (1, "Alfa", (0, 0)),   # Casa nella prima sfida
+    (2, "Alfa", (1, 1)),   # Trasferta nella seconda
+    (2, "Gamma", (0, 1)),
+    (1, "Omega", (0, 0)),  # Non gioca: prima sfida, squadra di casa
+])
+def test_league_rounds_segue_la_squadra(gameweek, team, expected):
+    assert LeagueRounds(CALENDAR, 5).follow(gameweek, team) == expected
 
 
 def test_teams_from_response():

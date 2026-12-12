@@ -91,8 +91,9 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
     scambiare due giocatori. Poi premi **Salva** (o **Annulla** per tornare all'ultimo salvataggio).
 - **Calendario:**
   - *Calendario Lega*: le sfide di ogni giornata con i risultati. **Tocca una sfida** (giornata in corso o già
-    giocata) per vedere formazione e punteggi delle due squadre in quella giornata: i due pulsanti in alto
-    scelgono la squadra, la freccia torna al calendario. Le formazioni delle giornate future restano nascoste;
+    giocata) per vedere formazione e punteggi delle due squadre in quella giornata. In alto scegli la giornata
+    e la sfida; nel risultato tocca il nome di una squadra per vederne il campo. Cambiando giornata resti sulla
+    squadra che stavi guardando. La freccia torna al calendario. Le formazioni delle giornate future restano nascoste;
   - *Calendario NBA*: le partite NBA giorno per giorno, con orari italiani e risultati.
 - **Campionato:**
   - *Classifica*;
