@@ -218,3 +218,13 @@ l'amico.
 3. Cancellare le bozze `rc.5`-`rc.10` (e poi la `rc.11`).
 4. Se le prove vanno bene: rilascio vero `1.0.1` (`tools/README_release.md`, sezione 3) con le tre app, poi OK
    per `main` (la webapp mostra la barra "per Mac" solo dopo, quando il file Mac è nella release pubblicata).
+
+**Chiusura (12/12):**
+- prova dell'amico col Mac sulla `rc.11`: riuscita (riferito dall'utente). Nessuna correzione al codice;
+- nel frattempo la release 1.0.3, pubblicata l'08/12, contiene già `Bonkest-macOS.zip` (il job macos era su `main`);
+- `app.py`: `ft.PagePlatform.MACOS: "Mac"` in `APP_PLATFORMS`, quindi la webapp aperta da Mac mostra la barra
+  "Bonkest c'è anche come app per Mac" (prima era spenta per non portare a una release senza il file Mac);
+- `sql/2026-11_fase6_app_release_macos.sql`: la nuova riga `macos` prende l'ultima versione della riga `windows`
+  (oggi 1.0.3), così chi ha ancora la `rc.11` vede "Disponibile la versione 1.0.3". Riprovata su Postgres usa e
+  getta (tre righe a 1.0.3, `ios` rifiutata, rollback);
+- **da fare da te:** eseguire la migrazione; OK per `main`; facoltativo, cancellare le bozze `v1.0.0-rc.5`-`rc.11`.

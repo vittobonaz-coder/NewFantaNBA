@@ -336,10 +336,12 @@ Aggiornare a fine di ogni fase: data, cosa è stato fatto, commit, cosa resta da
   `login_with_token` cancellata, `login` solo interna a `login_bundle`. `tools/verifica_permessi.py`: tutto a posto;
   webapp e app provate. Da guardare: il cron del giorno dopo.
   - **Prossimi:** aggiornamento di Flet (rimandato, da ricordare).
-- **App per Mac (Fase 6, A5, dal 23/11/2026): in prova.** Dettagli in `docs/fase6_piano.md` sezione 10. Build su
-  GitHub verde con `v1.0.0-rc.11` (Xcode più recente, app universale Intel + Apple Silicon, macOS 11+).
-  Da fare: migrazione `sql/2026-11_fase6_app_release_macos.sql`; prova dell'amico col Mac (Monterey 12.7.6);
-  poi rilascio 1.0.1 con le tre app e OK per `main`.
+- **App per Mac (Fase 6, A5, 23/11-12/12/2026): conclusa.** Dettagli in `docs/fase6_piano.md` sezione 10. Build su
+  GitHub verde dalla `v1.0.0-rc.11` (Xcode più recente, app universale Intel + Apple Silicon, macOS 11+); prova
+  dell'amico col Mac (Monterey 12.7.6) riuscita; `Bonkest-macOS.zip` è già nella release pubblicata 1.0.3.
+  12/12: barra "C'è l'app per Mac" nella webapp (`APP_PLATFORMS`); migrazione `sql/2026-11_fase6_app_release_macos.sql`
+  aggiornata (la riga `macos` prende la versione della riga `windows`). Da fare da te: eseguire la migrazione; OK
+  per `main` (Render) per la barra.
 - **Rilascio 1.0.3 (08/12/2026), Android e Windows.** La 1.0.2 non è mai stata pubblicata: le sue novità sono nella
   1.0.3 (`docs/novita/1.0.3.md`). Contiene la tabella Giocatori (intestazione fissa, righe riusate), il punteggio di
   ogni partita nel dettaglio del giocatore (RPC `game_scores`), la Guida al posto del Regolamento e i nuovi pesi dalla
@@ -348,9 +350,7 @@ Aggiornare a fine di ogni fase: data, cosa è stato fatto, commit, cosa resta da
   - **Da fare da te:** Publish release della bozza "Bonkest 1.0.3"; solo dopo
     `update public.app_release set latest_version = '1.0.3', updated_at = now();`; avviso alla lega; facoltativo,
     cancellare le bozze `v1.0.3-rc.1` e "Bonkest 1.0.2".
-  - L'app Mac resta in prova: la build `macos` esce nella bozza, ma `'macos'` non è in `APP_PLATFORMS` (niente barra
-    degli aggiornamenti sul Mac) e la migrazione `sql/2026-11_fase6_app_release_macos.sql` va eseguita prima di
-    distribuirla.
+  - L'app Mac è uscita con la 1.0.3 (il file è nella release); la sua chiusura è nella voce "App per Mac" sopra.
 
 ## Decisioni prese
 

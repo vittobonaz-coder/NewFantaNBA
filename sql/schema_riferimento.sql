@@ -337,6 +337,10 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --   login_bundle(p_username, p_password, p_remember, p_versions, p_client jsonb DEFAULT NULL)
 --   token_bundle(p_token, p_versions, p_client jsonb DEFAULT NULL)
 --     (sostituiscono le firme della Fase 2; p_client = {"client": "...", "version": "X.Y.Z"})
+--
+-- sql/2026-11_fase6_app_release_macos.sql  (app per Mac; da eseguire, aggiornata il 12/12/2026)
+--   app_release.platform: CHECK (platform IN ('android', 'windows', 'macos')); riga 'macos' con la latest_version
+--   della riga 'windows', min_version 0.0.0, url .../releases/latest/download/Bonkest-macOS.zip.
 
 
 -- =====================================================================================================

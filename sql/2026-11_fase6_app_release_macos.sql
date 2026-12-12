@@ -3,8 +3,10 @@
 -- Da eseguire una volta nello SQL Editor di Supabase. Ordine rispetto al codice: indifferente (consigliato prima
 -- di pubblicare la prima release con l'app Mac): finché la riga manca, l'app Mac salta il controllo.
 --
--- SOLO AGGIUNTE: il vincolo sulla colonna platform accetta anche 'macos'; nuova riga a 0.0.0 (nessun avviso,
--- nessun blocco). Le righe android e windows non cambiano.
+-- SOLO AGGIUNTE: il vincolo sulla colonna platform accetta anche 'macos'; nuova riga con la stessa ultima versione
+-- della riga windows (aggiornato il 12/12: la release 1.0.3, già pubblicata, contiene Bonkest-macOS.zip, quindi chi
+-- ha la prova rc.11 vede subito "Disponibile la versione 1.0.3"), versione minima 0.0.0 (nessun blocco).
+-- Le righe android e windows non cambiano.
 
 begin;
 
@@ -12,8 +14,9 @@ alter table public.app_release drop constraint if exists app_release_platform_ch
 alter table public.app_release add constraint app_release_platform_check
     check (platform in ('android', 'windows', 'macos'));
 
-insert into public.app_release (platform, latest_version, min_version, url) values
-    ('macos', '0.0.0', '0.0.0', 'https://github.com/vittobonaz-coder/NewFantaNBA/releases/latest/download/Bonkest-macOS.zip')
+insert into public.app_release (platform, latest_version, min_version, url)
+select 'macos', coalesce((select r.latest_version from public.app_release r where r.platform = 'windows'), '0.0.0'),
+       '0.0.0', 'https://github.com/vittobonaz-coder/NewFantaNBA/releases/latest/download/Bonkest-macOS.zip'
 on conflict (platform) do nothing;
 
 commit;
@@ -26,11 +29,11 @@ commit;
 -- 1. Tre righe: android, macos, windows
 -- select platform, latest_version, min_version, url from public.app_release order by platform;
 --
--- 2. Quello che riceve l'app Mac (atteso: jsonb con 0.0.0)
+-- 2. Quello che riceve l'app Mac (atteso: jsonb con latest_version uguale a quella di windows, es. 1.0.3)
 -- select public.app_release('macos');
 --
--- Dopo la prima release pubblicata con l'app Mac, come per le altre (es. 1.0.1):
--- update public.app_release set latest_version = '1.0.1', updated_at = now();
+-- Dalle prossime release, come per le altre piattaforme (vale per tutte e tre le righe):
+-- update public.app_release set latest_version = 'X.Y.Z', updated_at = now();
 
 
 -- =====================================================================================================
