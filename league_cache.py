@@ -129,11 +129,12 @@ def injuries_by_player(rows: list[dict]) -> dict[str, dict]:
     return {str(r["nba_player_id"]): r for r in rows}
 
 
-def write_lineup_state(team_name: str, gameweek: int, rows: list[dict], lineup: str | None = None,
-                       data_as_of: str = "", data_dir: str | Path | None = None) -> None:
+def lineup_state(team_name: str, gameweek: int, rows: list[dict], lineup: str | None = None,
+                 data_as_of: str = "") -> dict:
     """
-    Scrive il file <nome_team>_gw<N>_state.json dalle righe di lineup_players (ordinate per slot, con
-    nba_players(nba_team, position)) e dal modulo salvato in matchups (se manca resta quello del file locale).
+    Stato di una formazione (il contenuto di <nome_team>_gw<N>_state.json, letto da Team.apply_state) dalle
+    righe di lineup_players ordinate per slot, con nba_players(nba_team, position), e dal modulo salvato in
+    matchups. Senza file: lo usa anche la schermata della sfida per le giornate passate (sfide.py).
     """
     roster, target_date = [], ""
     for row in rows:
@@ -153,8 +154,7 @@ def write_lineup_state(team_name: str, gameweek: int, rows: list[dict], lineup: 
 
     # Totale ricalcolato dai punteggi scaricati (come fa il cron)
     total_score = sum(p["score"] * ROLE_MULTIPLIERS.get(p["role"], 0.0) for p in roster if has_played(p["score"]))
-    json_path = Path(data_dir or app_paths.data_dir()) / Path(Team(team_name, gameweek=gameweek).filename).name
-    state = {
+    return {
         "team_name": team_name,
         "target_date": target_date,
         "gameweek": gameweek,
@@ -163,6 +163,16 @@ def write_lineup_state(team_name: str, gameweek: int, rows: list[dict], lineup: 
         "lineup": valid_lineup(lineup) or DEFAULT_LINEUP,
         "roster": roster,
     }
+
+
+def write_lineup_state(team_name: str, gameweek: int, rows: list[dict], lineup: str | None = None,
+                       data_as_of: str = "", data_dir: str | Path | None = None) -> None:
+    """
+    Scrive il file <nome_team>_gw<N>_state.json (lineup_state); se in matchups manca il modulo resta quello
+    del file locale.
+    """
+    json_path = Path(data_dir or app_paths.data_dir()) / Path(Team(team_name, gameweek=gameweek).filename).name
+    state = lineup_state(team_name, gameweek, rows, lineup, data_as_of)
     # Senza modulo su Supabase preserva quello salvato in locale (l'app lo verifica comunque sui titolari)
     if valid_lineup(lineup) is None and json_path.exists():
         state["lineup"] = (read_json(json_path, {}) or {}).get("lineup", DEFAULT_LINEUP)
@@ -278,15 +288,6 @@ def load_team(team_name: str, gameweek: int | None) -> Team | None:
         return None
     team = Team(team_name, gameweek=gameweek)
     return team if team.load_from_json() and team.is_valid_roster() else None
-
-
-def load_other_teams(exclude_id: str, gameweek: int | None) -> list[Team]:
-    """Formazioni delle altre squadre nella giornata in corso, dalla parte lineups dello snapshot (nessuna richiesta)."""
-    league = read_json(league_teams_path(), {}) or {}
-    if gameweek is None or league.get("gameweek") != gameweek:
-        return []
-    teams = [load_team(t["name"], gameweek) for t in league.get("teams", []) if t["id"] != exclude_id]
-    return [t for t in teams if t is not None]
 
 
 # --- Tabella Giocatori (giocatori.py): colonne calcolate dai dati già in cache, nessuna richiesta ---

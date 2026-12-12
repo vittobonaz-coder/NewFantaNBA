@@ -18,6 +18,8 @@ from ui_mercato import MarketView
 from giocatori import PlayersTableStore
 from ui_giocatori import PlayersView
 from punteggi_partita import GameScores, GameScoresStore, game_lines
+from sfide import Matchup, MatchupLineupsStore, can_open
+from ui_sfida import MatchupView
 from guida import SCORE_TABLES, load_guide
 
 # Punteggi per partita del dettaglio giocatore: uno store per processo (dati uguali per tutti); la cache vale
@@ -369,7 +371,8 @@ INJURY_COLORS = {"OUT": ft.Colors.RED_700, "DTD": ft.Colors.AMBER_700}
 
 class Court(ft.Column):
     def __init__(self, team_instance: Team, gameweek: int, edit_deadline: datetime | None = None,
-                 read_only: bool = False, token: str | None = None, layout: Layout | None = None):
+                 read_only: bool = False, token: str | None = None, layout: Layout | None = None,
+                 past: bool = False):
         super().__init__()
         self.wide = bool(layout and layout.wide)  # Titolari e panchina affiancati (PC)
         if layout is not None:
@@ -382,6 +385,7 @@ class Court(ft.Column):
         self.gameweek = gameweek            # Giornata mostrata, a cui si applicano anche i cambi
         self.edit_deadline = edit_deadline  # Chiusura dei cambi (UTC); None = cambi chiusi
         self.read_only = read_only          # Formazione di un'altra squadra: niente modulo né scambi
+        self.past = past                    # Giornata conclusa: niente infortuni di oggi né sostituzioni previste
         self.editable = not read_only and edit_deadline is not None and TimeManager.now() < edit_deadline
         self.loading: LoadingOverlay | None = None  # Velo di caricamento, assegnato da TeamView
         self.lineup = self.team.lineup if self.team.lineup in LINEUP_ROLES else "2-2-1"
@@ -398,7 +402,7 @@ class Court(ft.Column):
 
         # CARDS (con le partite NBA della giornata, mostrate sotto la squadra e al tocco)
         schedules = load_team_schedules(gameweek)
-        injuries = load_injuries()
+        injuries = {} if past else load_injuries()
         sub_hints = self.compute_sub_hints(schedules, injuries)
         self.cards = []
         ordered_players = self.team.players
@@ -484,7 +488,7 @@ class Court(ft.Column):
         Nessuna freccia nella formazione ancora modificabile.
         """
         saved = {p.id: p.auto_sub for p in self.team.players if p.auto_sub in ("IN", "OUT")}
-        if saved or self.editable:
+        if saved or self.editable or self.past:
             return saved
 
         def has_games_left(p: Player) -> bool:
@@ -961,9 +965,14 @@ class CalendarView(ft.Tabs):
     """
     Calendario: scontri diretti della lega e partite NBA, divisi per giornata.
     Si apre sulla giornata indicata (quella in corso) e costruisce solo le giornate aperte.
+    Le sfide della giornata in corso (current_gw) e di quelle passate si toccano: on_open_matchup(Matchup)
+    apre la schermata della sfida (CalendarPanel).
     """
-    def __init__(self, gameweek: int | None = None, arrows: bool = False):
+    def __init__(self, gameweek: int | None = None, arrows: bool = False, current_gw: int | None = None,
+                 on_open_matchup=None):
         super().__init__(content=None, length=2)
+        self.current_gw = current_gw
+        self.on_open_matchup = on_open_matchup  # Coroutine function (Matchup) -> None; None = sfide non cliccabili
         self.expand = True # Permette alla dashboard di occupare tutto lo spazio
         self.selected_index = 0
         self.animation_duration = 300
@@ -1008,45 +1017,47 @@ class CalendarView(ft.Tabs):
             return json.load(f)
 
     def build_league_round(self, round_data: dict) -> ft.Column:
-        """Scontri diretti della giornata."""
+        """Scontri diretti della giornata; nella giornata in corso e in quelle passate si toccano."""
+        gw = round_data["round_number"]
+        clickable = self.on_open_matchup is not None and can_open(gw, self.current_gw)
         col = ft.Column(
             controls=[
                 ft.Text(f"{round_data['start_date']} - {round_data['end_date']}", size=16, weight="bold", color="amber"),
-                ft.Divider()
-            ]
+            ] + ([ft.Text("Tocca una sfida per vedere formazioni e punteggi", size=12, color="grey")]
+                 if clickable else []) + [ft.Divider()]
         )
         for m in round_data["matchups"]:
-            # Formattiamo i punteggi a 1 decimale
-            h_score = m.get('home_score', 0.0)
-            a_score = m.get('away_score', 0.0)
-
-            # Se la partita non è stata ancora giocata o ha punteggio a 0, possiamo mostrare uno stato diverso
-            # (Opzionale: se vuoi mantenere lo 0.0 o mostrare "vs" quando non è stata giocata)
-            score_text = f"{h_score:.1f} - {a_score:.1f}" if m.get('was_played', False) or h_score > 0 or a_score > 0 else " vs "
-
+            matchup = Matchup.from_calendar(gw, m)
             col.controls.append(
                 ft.Container(
                     content=ft.Row([
                         # Squadra di casa
-                        ft.Text(f"{m['home_team']}", expand=True, text_align="right", size=14),
+                        ft.Text(matchup.home, expand=True, text_align="right", size=14),
 
                         # Punteggio centrale
                         ft.Container(
                             # Largo abbastanza per due punteggi a 3 cifre sulla stessa riga
-                            content=ft.Text(score_text, weight="bold", color="amber", no_wrap=True),
+                            content=ft.Text(matchup.score_text, weight="bold", color="amber", no_wrap=True),
                             width=125,
                             alignment=ft.alignment.Alignment.CENTER
                         ),
 
                         # Squadra in trasferta
-                        ft.Text(f"{m['away_team']}", expand=True, text_align="left", size=14),
+                        ft.Text(matchup.away, expand=True, text_align="left", size=14),
                     ]),
                     padding=10,
                     bgcolor=ft.Colors.GREY_900,
-                    border_radius=8
+                    border_radius=8,
+                    # Gestore async senza lambda: la sfida va in data
+                    data=matchup,
+                    ink=clickable,
+                    on_click=self.handle_matchup_click if clickable else None,
                 )
             )
         return col
+
+    async def handle_matchup_click(self, e):
+        await self.on_open_matchup(e.control.data)
 
     def build_nba_round(self, round_data: dict) -> ft.ListView:
         """Partite NBA della giornata, raggruppate per data italiana (ospiti a sinistra, casa a destra)."""
@@ -1102,6 +1113,46 @@ class CalendarView(ft.Tabs):
             bgcolor=ft.Colors.GREY_900,
             border_radius=8
         )
+
+
+class CalendarPanel(ft.Container):
+    """
+    Tab Calendario: il calendario oppure, dopo il tocco su una sfida, la sua schermata (ui_sfida.MatchupView).
+    Il calendario resta in memoria: tornando indietro si ritrova sulla giornata che si stava guardando.
+    """
+    def __init__(self, calendar_gw: int | None, current_gw: int | None, store: MatchupLineupsStore,
+                 layout: Layout | None = None, arrows: bool = False):
+        super().__init__(expand=True)
+        self.current_gw = current_gw
+        self.store = store
+        self.layout = layout
+        self.calendar = CalendarView(calendar_gw, arrows=arrows, current_gw=current_gw,
+                                     on_open_matchup=self.open_matchup)
+        self.matchup_view: MatchupView | None = None
+        self.content = self.calendar
+
+    def build_court(self, team: Team, gameweek: int) -> Court:
+        """Campo in sola lettura di una squadra della sfida (nelle giornate passate senza infortuni di oggi)."""
+        return Court(team, gameweek, read_only=True, layout=self.layout,
+                     past=self.current_gw is not None and gameweek < self.current_gw)
+
+    async def open_matchup(self, matchup: Matchup) -> None:
+        self.matchup_view = MatchupView(matchup, self.store,
+                                        lambda team: self.build_court(team, matchup.gameweek), self.close_matchup)
+        self.content = self.matchup_view
+        self.update()
+        await self.matchup_view.load()
+
+    async def close_matchup(self) -> None:
+        """Torna al calendario; i campi della sfida escono dalla lista dei campi da adattare alla larghezza."""
+        if self.matchup_view is None:
+            return
+        if self.layout is not None:
+            closed = [c for c in self.matchup_view.courts if c is not None]
+            self.layout.courts = [c for c in self.layout.courts if c not in closed]
+        self.matchup_view = None
+        self.content = self.calendar
+        self.update()
 
 
 class StandingsView(ft.Column):
@@ -1557,67 +1608,15 @@ class TeamView(ft.Column):
         self.update()
 
 
-class LeagueView(ft.Column):
-    """
-    Formazioni e punteggi della giornata in corso delle altre squadre, una per tab.
-    I dati si scaricano solo alla prima apertura del tab (loader), non al login.
-    """
-    def __init__(self, gameweek: int | None, loader=None, layout: Layout | None = None):
-        super().__init__()
-        self.layout = layout
-        self.expand = True
-        self.horizontal_alignment = "center"
-        self.alignment = ft.MainAxisAlignment.CENTER
-        self.gameweek = gameweek
-        self.loader = loader  # Restituisce la lista dei Team; None = nessuna giornata in corso
-        self.loaded = False
-        if loader is None:
-            self.controls = [ft.Text("Nessuna giornata in corso", size=16, color="grey")]
-        else:
-            self.controls = [ft.ProgressRing(), ft.Text("Caricamento squadre...")]
-
-    async def load(self):
-        """Scarica (o legge dalla cache locale) le altre squadre e costruisce un tab per ognuna."""
-        if self.loaded or self.loader is None:
-            return
-        self.loaded = True
-        try:
-            # In un thread: il loop di Flet resta libero e lo spinner si vede (e gira)
-            teams = await asyncio.to_thread(self.loader)
-        except Exception as e:
-            print(f"Errore nel caricamento delle altre squadre: {e}")
-            self.loaded = False  # Riprova alla prossima apertura del tab
-            self.controls = [ft.Text("Impossibile scaricare le squadre, riprova", color="red")]
-            self.update()
-            return
-
-        self.alignment = ft.MainAxisAlignment.START
-        if not teams:
-            self.controls = [ft.Text("Nessuna formazione disponibile", size=16, color="grey")]
-        else:
-            # Una tab per squadra: la formazione si costruisce solo alla prima apertura della tab
-            loading = LoadingOverlay()  # Velo sopra le formazioni (cambio squadra, dettaglio partite)
-
-            def build_court(team: Team) -> Court:
-                court = Court(team, self.gameweek, read_only=True, layout=self.layout)
-                court.loading = loading
-                return court
-
-            self.controls = [RoundTabs(teams, build_court, lazy=True, labels=[t.name for t in teams],
-                                       scrollable=True, build_initial=True, loading=loading,
-                                       arrows=bool(self.layout and self.layout.desktop))]
-        self.update()
-
-
 class MainDashboard(ft.Tabs):
     def __init__(self, user: dict, team_row: dict,
                  current_team: Team | None, current_gw: int | None,
                  edit_team: Team | None = None, edit_gw: int | None = None,
-                 edit_deadline: datetime | None = None, league_loader=None, on_logout=None,
+                 edit_deadline: datetime | None = None, on_logout=None,
                  width: float | None = None, desktop: bool = False):
         super().__init__(content=None, length=0)
         self.expand = True # Permette alla dashboard di occupare tutto lo spazio
-        self.length = 5
+        self.length = 4
         self.selected_index=0
         self.animation_duration=300
         self.on_change = self.handle_tab_change
@@ -1625,16 +1624,21 @@ class MainDashboard(ft.Tabs):
         self.layout = Layout(width, desktop)
 
         # Subito solo la Squadra (la prima vista). Le altre si costruiscono alla prima apertura del tab:
-        # al login si spediscono al browser meno controlli. Le Altre Squadre scaricano anche i dati.
+        # al login si spediscono al browser meno controlli.
         self.team_view = TeamView(current_team, current_gw, edit_team, edit_gw, edit_deadline,
                                   token=user.get("token"), layout=self.layout)
-        self.league_view = LeagueView(current_gw, league_loader, layout=self.layout)
+        self.calendar_panel: CalendarPanel | None = None  # Costruito alla prima apertura del Calendario
         calendar_gw = current_gw if current_gw is not None else edit_gw  # Pre-campionato: la prima giornata
         # Prossima giornata per la colonna NEXT dei Giocatori: quella della formazione da schierare
         next_gw = edit_gw if edit_gw is not None else (current_gw + 1 if current_gw is not None else None)
+        def build_calendar() -> CalendarPanel:
+            store = MatchupLineupsStore(rest.rpc, league_cache.last_sync, league_cache.load_team, current_gw)
+            self.calendar_panel = CalendarPanel(calendar_gw, current_gw, store, layout=self.layout, arrows=desktop)
+            return self.calendar_panel
+
         self.lazy_builders = {
-            2: lambda: CalendarView(calendar_gw, arrows=desktop),
-            3: lambda: ChampionshipView(
+            1: build_calendar,
+            2: lambda: ChampionshipView(
                 MarketView(
                     MarketService(user["token"], rest.rpc) if user.get("token") else None,
                     # Chi si può cedere: la rosa della formazione più recente (stessi giocatori in tutte le giornate)
@@ -1644,18 +1648,20 @@ class MainDashboard(ft.Tabs):
                                       league_cache.read_json, league_cache.write_json).load,
                     lambda: players_context(next_gw), next_gw,
                     on_offer=on_offer if user.get("token") else None)),
-            4: lambda: SettingsView(user, team_row, on_team_renamed=self.team_view.rename_team, on_logout=on_logout),
+            3: lambda: SettingsView(user, team_row, on_team_renamed=self.team_view.rename_team, on_logout=on_logout),
         }
         self.lazy_containers = {i: ft.Container() for i in self.lazy_builders}
-        max_widths = {2: 900, 3: 900, 4: 600}  # Larghezza massima dei contenuti sugli schermi larghi
+        max_widths = {1: 900, 2: 900, 3: 600}  # Larghezza massima dei contenuti sugli schermi larghi
 
         self.tab_bar = ft.TabBar(
+            # In Flet 0.82 scrollable è True di default (tab larghi quanto l'etichetta): così si dividono la larghezza
+            scrollable=False,
+            label_padding=ft.Padding.symmetric(horizontal=2),  # "Impostazioni" sta anche in 80 dp (telefono da 320)
             label_color=ft.Colors.ORANGE,           # Colore testo selezionato
             unselected_label_color=ft.Colors.GREY,  # Colore testo non selezionato
             indicator_color=ft.Colors.ORANGE,       # Colore della linea sotto la tab
             tabs=[
                 ft.Tab(label="Squadra", icon=ft.Icons.SPORTS_BASKETBALL),
-                ft.Tab(label="Altre Squadre", icon=ft.Icons.GROUPS),
                 ft.Tab(label="Calendario", icon=ft.Icons.CALENDAR_MONTH),
                 ft.Tab(label="Campionato", icon=ft.Icons.EMOJI_EVENTS),
                 ft.Tab(label="Impostazioni", icon=ft.Icons.SETTINGS),
@@ -1671,20 +1677,18 @@ class MainDashboard(ft.Tabs):
                     controls=[
                         # Squadra (campo centrato dal Court; affiancato sopra WIDE_COURT_MIN)
                         self.team_view,
-                        # Avversari
-                        max_width(ft.Container(content=self.league_view, padding=0), 900),
                         # Calendario, Campionato, Impostazioni (riempiti alla prima apertura)
-                        *(max_width(self.lazy_containers[i], max_widths[i]) for i in (2, 3, 4)),
+                        *(max_width(self.lazy_containers[i], max_widths[i]) for i in (1, 2, 3)),
                     ],
                 ),
             ],
         )
 
     def _set_label_sizes(self) -> None:
-        """Etichette dei tab: piccole sul telefono (5 tab in 360 dp), leggibili sugli schermi larghi."""
+        """Etichette dei tab: piccole sul telefono (4 tab in 360 dp), leggibili sugli schermi larghi."""
         wide = self.layout.width >= WIDE_LABELS_MIN
-        self.tab_bar.label_text_style = ft.TextStyle(size=14 if wide else 9.3)
-        self.tab_bar.unselected_label_text_style = ft.TextStyle(size=13 if wide else 7.2)
+        self.tab_bar.label_text_style = ft.TextStyle(size=14 if wide else 11)
+        self.tab_bar.unselected_label_text_style = ft.TextStyle(size=13 if wide else 10)
 
     def apply_width(self, width: float | None) -> None:
         """
@@ -1712,17 +1716,20 @@ class MainDashboard(ft.Tabs):
         self.update()
         await self.open_tab(index)
 
+    async def handle_back(self) -> bool:
+        """Indietro (Android): chiude la schermata di una sfida aperta. False se non c'era niente da chiudere."""
+        panel = self.calendar_panel
+        if self.selected_index == 1 and panel is not None and panel.matchup_view is not None:
+            await panel.close_matchup()
+            return True
+        return False
+
     async def handle_tab_change(self, e):
         await self.open_tab(int(e.data))  # e.data = indice del tab selezionato
 
     async def open_tab(self, index: int) -> None:
-        """
-        Al primo ingresso nel tab Altre Squadre scarica le formazioni delle altre squadre;
-        al primo ingresso in Calendario, Campionato o Impostazioni costruisce la vista.
-        """
-        if index == 1:
-            await self.league_view.load()
-        elif index in self.lazy_builders:
+        """Al primo ingresso in Calendario, Campionato o Impostazioni costruisce la vista."""
+        if index in self.lazy_builders:
             container = self.lazy_containers[index]
             container.content = self.lazy_builders.pop(index)()
             container.update()

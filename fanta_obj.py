@@ -389,27 +389,27 @@ class Team:
         try:
             with open(self.filename, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            
-            self.name = data["team_name"]
-            self.target_date = data.get("target_date", "")
-            self.gameweek = data.get("gameweek", self.gameweek)
-            self.data_as_of = data.get("data_as_of", "")
-            self.score = data["total_score"]
-            self.lineup = data.get("lineup", "2-2-1")
-            self.players = []
-            self.roles_map = {}
-            
-            for p_data in data["roster"]:
-                # Ricostruiamo l'oggetto Player dai dati salvati
-                p = Player.from_dict(p_data)
-                self.add_player(p, p_data["role"])
-                
+            self.apply_state(data)
             print(f"Dati caricati da {self.filename}. Punteggio: {self.score}")
             return True
         except Exception as e:
             print(f"Errore nel caricamento del file {self.filename}: {e}")
             return False
-    
+
+    def apply_state(self, data: dict) -> None:
+        """Riempie la squadra da uno stato (contenuto del file o league_cache.lineup_state). KeyError se incompleto."""
+        self.name = data["team_name"]
+        self.target_date = data.get("target_date", "")
+        self.gameweek = data.get("gameweek", self.gameweek)
+        self.data_as_of = data.get("data_as_of", "")
+        self.score = data["total_score"]
+        self.lineup = data.get("lineup", "2-2-1")
+        self.players = []
+        self.roles_map = {}
+        for p_data in data["roster"]:
+            # Ricostruiamo l'oggetto Player dai dati salvati
+            self.add_player(Player.from_dict(p_data), p_data["role"])
+
     def calculate_total_score(self, role_configs: dict) -> float:
         """Calcola il punteggio totale del team pesato sui ruoli.
         I giocatori la cui squadra non ha ancora giocato non vengono conteggiati."""

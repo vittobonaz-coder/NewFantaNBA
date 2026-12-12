@@ -132,16 +132,12 @@ async def main(page: ft.Page) -> None:
         """Mostra la dashboard (con un eventuale avviso in alto), sul tab indicato."""
         team_row, league, teams = data["team_row"], data["league"], data["teams"]
         user = session["user"]
-        # Le altre squadre (solo giornata in corso) sono già nella cache: nessuna richiesta all'apertura del tab
         current_gw = league["current_gw"]
-        league_loader = (lambda: league_cache.load_other_teams(team_row["id"], current_gw)) \
-                        if current_gw is not None else None
         dashboard = MainDashboard(
             user={"id": user["id"], "username": user["username"], "token": session["token"]}, team_row=team_row,
             current_team=teams.get(current_gw) if current_gw != league["edit_gw"] else None, current_gw=current_gw,
             edit_team=teams.get(league["edit_gw"]), edit_gw=league["edit_gw"],
             edit_deadline=league["deadline"],
-            league_loader=league_loader,
             on_logout=logout,
             width=page.width,
             desktop=page.platform in DESKTOP_PLATFORMS,  # Mouse: frecce accanto alle barre scorrevoli (anche web da PC)
@@ -407,7 +403,8 @@ async def main(page: ft.Page) -> None:
     async def on_back(e):
         """
         Indietro sulla vista radice: chiude il dialog aperto; con modifiche non salvate chiede un secondo
-        Indietro; dagli altri tab torna a Squadra; dalla Squadra esce come le altre app.
+        Indietro; dalla schermata di una sfida torna al calendario; dagli altri tab torna a Squadra;
+        dalla Squadra esce come le altre app.
         """
         view = page.views[0]
         while (dialog := page.pop_dialog()) is not None:
@@ -420,6 +417,9 @@ async def main(page: ft.Page) -> None:
             if dashboard.has_unsaved_changes() and now - session["back_armed_at"] > BACK_EXIT_WINDOW:
                 session["back_armed_at"] = now
                 snack("Formazione non salvata: premi di nuovo Indietro per uscire")
+                await view.confirm_pop(False)
+                return
+            if await dashboard.handle_back():  # Schermata di una sfida aperta: si torna al calendario
                 await view.confirm_pop(False)
                 return
             if dashboard.selected_index != 0:

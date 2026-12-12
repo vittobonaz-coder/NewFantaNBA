@@ -89,9 +89,10 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
     In ambra la partita migliore, quella che conta. **N.G.** = non ha giocato.
   - Quando i cambi sono aperti: scegli il **modulo** dal menu e usa il pulsante in alto a sinistra della card per
     scambiare due giocatori. Poi premi **Salva** (o **Annulla** per tornare all'ultimo salvataggio).
-- **Altre Squadre:** le formazioni e i punteggi delle altre squadre nella giornata, in sola lettura.
 - **Calendario:**
-  - *Calendario Lega*: le sfide di ogni giornata con i risultati;
+  - *Calendario Lega*: le sfide di ogni giornata con i risultati. **Tocca una sfida** (giornata in corso o già
+    giocata) per vedere formazione e punteggi delle due squadre in quella giornata: i due pulsanti in alto
+    scelgono la squadra, la freccia torna al calendario. Le formazioni delle giornate future restano nascoste;
   - *Calendario NBA*: le partite NBA giorno per giorno, con orari italiani e risultati.
 - **Campionato:**
   - *Classifica*;

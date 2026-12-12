@@ -428,3 +428,13 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --   Nessuna modifica allo schema. player_stats.fpts ricalcolato su tutto lo storico con rubata +2, stoppata +2,
 --   palla persa -2 (pesi attuali, come statistiche.py). lineup_players.score e matchups NON cambiano: nei punteggi
 --   della lega i pesi nuovi valgono dalla giornata 8 (data NBA 2026-12-08, fanta_obj.weights_for).
+
+
+-- =====================================================================================================
+-- FORMAZIONI DI UNA GIORNATA (sql/2026-12_formazioni_giornata.sql)
+-- =====================================================================================================
+--   Nessuna tabella nuova. Schermata della sfida dal Calendario Lega (al posto della tab "Altre Squadre").
+--   RPC (SECURITY DEFINER, search_path vuoto):
+--     gameweek_lineups(p_gameweek)      anon, authenticated   {gameweek, teams: [{id, name}], rows: [private.lineup_row_json],
+--                                                             lineups: {team_id: modulo}}, come la parte lineups dello
+--                                                             snapshot; null per le giornate dopo quella in corso
