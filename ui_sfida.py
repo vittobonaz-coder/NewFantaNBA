@@ -90,9 +90,16 @@ class MatchupView(ft.Column):
                 unselected_label_text_style=ft.TextStyle(size=11),
                 label_color=ft.Colors.AMBER, unselected_label_color=ft.Colors.GREY,
                 indicator_color=ft.Colors.AMBER,
-                # Le due squadre una sopra l'altra, centrate (colore e dimensione li dà la TabBar)
-                tabs=[ft.Tab(label=ft.Text(f"{m.home}\n{m.away}", text_align=ft.TextAlign.CENTER))
-                      for m in self.matchups]))
+                tabs=[ft.Tab(label=self._matchup_label(m), height=56) for m in self.matchups]))
+
+    @staticmethod
+    def _matchup_label(matchup: Matchup) -> ft.Column:
+        """Casa, "vs" piccolo e grigio, trasferta: i nomi prendono colore e dimensione dalla TabBar."""
+        return ft.Column([
+            ft.Text(matchup.home, text_align=ft.TextAlign.CENTER),
+            ft.Text("vs", size=9, color=ft.Colors.GREY_600, weight=ft.FontWeight.NORMAL),
+            ft.Text(matchup.away, text_align=ft.TextAlign.CENTER),
+        ], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
     def _build_scoreboard(self) -> None:
         """Risultato della sfida; si tocca una squadra per vederne il campo."""
