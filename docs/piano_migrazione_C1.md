@@ -340,8 +340,8 @@ Aggiornare a fine di ogni fase: data, cosa è stato fatto, commit, cosa resta da
   GitHub verde dalla `v1.0.0-rc.11` (Xcode più recente, app universale Intel + Apple Silicon, macOS 11+); prova
   dell'amico col Mac (Monterey 12.7.6) riuscita; `Bonkest-macOS.zip` è già nella release pubblicata 1.0.3.
   12/12: barra "C'è l'app per Mac" nella webapp (`APP_PLATFORMS`); migrazione `sql/2026-11_fase6_app_release_macos.sql`
-  aggiornata (la riga `macos` prende la versione della riga `windows`). Da fare da te: eseguire la migrazione; OK
-  per `main` (Render) per la barra.
+  aggiornata (la riga `macos` prende la versione della riga `windows`), eseguita da te il 12/12
+  (`app_release('macos')` risponde 1.0.3). Con il tuo OK `main` = `0295000c` (barra Mac nella webapp).
 - **Rilascio 1.0.3 (08/12/2026), Android e Windows.** La 1.0.2 non è mai stata pubblicata: le sue novità sono nella
   1.0.3 (`docs/novita/1.0.3.md`). Contiene la tabella Giocatori (intestazione fissa, righe riusate), il punteggio di
   ogni partita nel dettaglio del giocatore (RPC `game_scores`), la Guida al posto del Regolamento e i nuovi pesi dalla

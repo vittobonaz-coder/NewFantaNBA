@@ -7,8 +7,8 @@
 -- Da aggiornare ogni volta che una migrazione in sql/ cambia tabelle o colonne.
 -- Aggiornato il 14/11/2026 dopo le migrazioni A, B e C della Fase 1 (stato attuale in fondo al file).
 -- CREATE TABLE allineate all'export di Supabase del 26/11/2026: tutte le 17 tabelle di public, comprese
--- quelle delle Fasi 2, 5 e 6. A quella data la migrazione 2026-11_fase6_app_release_macos.sql
--- NON risulta eseguita (app_release accetta solo android e windows).
+-- quelle delle Fasi 2, 5 e 6. La migrazione 2026-11_fase6_app_release_macos.sql è stata eseguita dopo,
+-- il 12/12/2026: app_release accetta anche 'macos' (CREATE TABLE qui sotto aggiornata).
 
 CREATE TABLE public.profiles (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
@@ -165,7 +165,7 @@ CREATE TABLE public.app_snapshot (  -- Fase 2: dati uguali per tutti, per parti 
   CONSTRAINT app_snapshot_pkey PRIMARY KEY (part)
 );
 CREATE TABLE public.app_release (  -- Fase 5: aggiornamenti dell'app installata, una riga per piattaforma
-  platform text NOT NULL CHECK (platform = ANY (ARRAY['android'::text, 'windows'::text])),
+  platform text NOT NULL CHECK (platform = ANY (ARRAY['android'::text, 'windows'::text, 'macos'::text])),
   latest_version text NOT NULL CHECK (latest_version ~ '^\d+\.\d+\.\d+$'::text),
   min_version text NOT NULL CHECK (min_version ~ '^\d+\.\d+\.\d+$'::text),
   url text NOT NULL,
@@ -338,7 +338,7 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --   token_bundle(p_token, p_versions, p_client jsonb DEFAULT NULL)
 --     (sostituiscono le firme della Fase 2; p_client = {"client": "...", "version": "X.Y.Z"})
 --
--- sql/2026-11_fase6_app_release_macos.sql  (app per Mac; da eseguire, aggiornata il 12/12/2026)
+-- sql/2026-11_fase6_app_release_macos.sql  (app per Mac; aggiornata ed eseguita il 12/12/2026)
 --   app_release.platform: CHECK (platform IN ('android', 'windows', 'macos')); riga 'macos' con la latest_version
 --   della riga 'windows', min_version 0.0.0, url .../releases/latest/download/Bonkest-macOS.zip.
 
