@@ -1,5 +1,5 @@
 """
-Schermata Mercato (sotto-tab di Campionato): scadenza della finestra, nuova offerta, le mie offerte in ordine
+Schermata Mercato (sotto-tab di Ricerca): scadenza della finestra, nuova offerta, le mie offerte in ordine
 di preferenza con Annulla, esiti dell'ultima finestra. I dati arrivano da mercato.MarketService (RPC), solo
 all'apertura della schermata e dopo ogni operazione: niente dati del mercato nella cache locale, così le
 offerte restano solo sul database.

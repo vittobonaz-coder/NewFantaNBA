@@ -1266,40 +1266,43 @@ class StandingsView(ft.Column):
         ]
 
 
-class ChampionshipView(ft.Tabs):
+class SearchView(ft.Tabs):
     """
-    Tab Campionato: Classifica, Mercato e Giocatori. Mercato e Giocatori scaricano i dati solo alla prima
-    apertura. players_view_factory riceve la funzione "Offerta" (apre il Mercato col nome) e crea la vista.
+    Tab Ricerca: Giocatori e Mercato, che scaricano i dati solo alla prima apertura (Giocatori all'ingresso
+    nella tab, con open). players_view_factory riceve la funzione "Offerta" (apre il Mercato col nome) e
+    crea la vista.
     """
     def __init__(self, market_view: MarketView, players_view_factory):
-        super().__init__(content=None, length=3)
+        super().__init__(content=None, length=2)
         self.expand = True
         self.selected_index = 0
         self.market_view = market_view
         self.players_view = players_view_factory(self.open_offer)
         self.on_change = self.handle_change
         self.content = ft.Column(expand=True, controls=[
-            ft.TabBar(tabs=[ft.Tab(label="Classifica", icon=ft.Icons.EMOJI_EVENTS),
-                            ft.Tab(label="Mercato", icon=ft.Icons.SWAP_HORIZ),
-                            ft.Tab(label="Giocatori", icon=ft.Icons.PERSON_SEARCH)],
+            ft.TabBar(tabs=[ft.Tab(label="Giocatori", icon=ft.Icons.PERSON_SEARCH),
+                            ft.Tab(label="Mercato", icon=ft.Icons.SWAP_HORIZ)],
                       label_color=ft.Colors.ORANGE, unselected_label_color=ft.Colors.GREY,
                       indicator_color=ft.Colors.ORANGE),
-            ft.TabBarView(expand=True, controls=[StandingsView(), market_view, self.players_view]),
+            ft.TabBarView(expand=True, controls=[self.players_view, market_view]),
         ])
 
+    async def open(self) -> None:
+        """Ingresso nella tab Ricerca: carica la sotto-tab visibile (alla prima volta i Giocatori)."""
+        await self.load(self.selected_index)
+
+    async def load(self, index: int) -> None:
+        await (self.players_view if index == 0 else self.market_view).load()
+
     async def handle_change(self, e):
-        index = int(e.data)
-        if index == 1:
-            await self.market_view.load()
-        elif index == 2:
-            await self.players_view.load()
+        await self.load(int(e.data))
 
     async def open_offer(self, player_name: str) -> None:
         """Azione "Offerta" della tabella Giocatori: passa al Mercato con il nome già scritto."""
         self.market_view.prefill(player_name)
         self.selected_index = 1
         self.update()
-        await self.market_view.load()
+        await self.load(1)
 
 
 def players_context(next_gw: int | None):
@@ -1633,7 +1636,7 @@ class MainDashboard(ft.Tabs):
                  width: float | None = None, desktop: bool = False):
         super().__init__(content=None, length=0)
         self.expand = True # Permette alla dashboard di occupare tutto lo spazio
-        self.length = 4
+        self.length = 5
         self.selected_index=0
         self.animation_duration=300
         self.on_change = self.handle_tab_change
@@ -1655,7 +1658,8 @@ class MainDashboard(ft.Tabs):
 
         self.lazy_builders = {
             1: build_calendar,
-            2: lambda: ChampionshipView(
+            2: StandingsView,
+            3: lambda: SearchView(
                 MarketView(
                     MarketService(user["token"], rest.rpc) if user.get("token") else None,
                     # Chi si può cedere: la rosa della formazione più recente (stessi giocatori in tutte le giornate)
@@ -1665,10 +1669,10 @@ class MainDashboard(ft.Tabs):
                                       league_cache.read_json, league_cache.write_json).load,
                     lambda: players_context(next_gw), next_gw,
                     on_offer=on_offer if user.get("token") else None)),
-            3: lambda: SettingsView(user, team_row, on_team_renamed=self.team_view.rename_team, on_logout=on_logout),
+            4: lambda: SettingsView(user, team_row, on_team_renamed=self.team_view.rename_team, on_logout=on_logout),
         }
         self.lazy_containers = {i: ft.Container() for i in self.lazy_builders}
-        max_widths = {1: 900, 2: 900, 3: 600}  # Larghezza massima dei contenuti sugli schermi larghi
+        max_widths = {1: 900, 2: 900, 3: 900, 4: 600}  # Larghezza massima dei contenuti sugli schermi larghi
 
         self.tab_bar = ft.TabBar(
             # In Flet 0.82 scrollable è True di default (tab larghi quanto l'etichetta): così si dividono la larghezza
@@ -1680,7 +1684,8 @@ class MainDashboard(ft.Tabs):
             tabs=[
                 ft.Tab(label="Squadra", icon=ft.Icons.SPORTS_BASKETBALL),
                 ft.Tab(label="Calendario", icon=ft.Icons.CALENDAR_MONTH),
-                ft.Tab(label="Campionato", icon=ft.Icons.EMOJI_EVENTS),
+                ft.Tab(label="Classifica", icon=ft.Icons.EMOJI_EVENTS),
+                ft.Tab(label="Ricerca", icon=ft.Icons.SEARCH),
                 ft.Tab(label="Impostazioni", icon=ft.Icons.SETTINGS),
             ]
         )
@@ -1694,15 +1699,15 @@ class MainDashboard(ft.Tabs):
                     controls=[
                         # Squadra (campo centrato dal Court; affiancato sopra WIDE_COURT_MIN)
                         self.team_view,
-                        # Calendario, Campionato, Impostazioni (riempiti alla prima apertura)
-                        *(max_width(self.lazy_containers[i], max_widths[i]) for i in (1, 2, 3)),
+                        # Calendario, Classifica, Ricerca, Impostazioni (riempiti alla prima apertura)
+                        *(max_width(self.lazy_containers[i], max_widths[i]) for i in (1, 2, 3, 4)),
                     ],
                 ),
             ],
         )
 
     def _set_label_sizes(self) -> None:
-        """Etichette dei tab: piccole sul telefono (4 tab in 360 dp), leggibili sugli schermi larghi."""
+        """Etichette dei tab: piccole sul telefono (5 tab in 320-360 dp), leggibili sugli schermi larghi."""
         wide = self.layout.width >= WIDE_LABELS_MIN
         self.tab_bar.label_text_style = ft.TextStyle(size=14 if wide else 11)
         self.tab_bar.unselected_label_text_style = ft.TextStyle(size=13 if wide else 10)
@@ -1745,11 +1750,14 @@ class MainDashboard(ft.Tabs):
         await self.open_tab(int(e.data))  # e.data = indice del tab selezionato
 
     async def open_tab(self, index: int) -> None:
-        """Al primo ingresso in Calendario, Campionato o Impostazioni costruisce la vista."""
+        """Al primo ingresso in una tab costruisce la vista; Ricerca carica i dati della sotto-tab visibile."""
         if index in self.lazy_builders:
             container = self.lazy_containers[index]
             container.content = self.lazy_builders.pop(index)()
             container.update()
+        view = self.lazy_containers[index].content if index in self.lazy_containers else None
+        if isinstance(view, SearchView):
+            await view.open()
 
 class LoginView(ft.Column):
     def __init__(self, page: ft.Page, on_login_success, client: dict | None = None):

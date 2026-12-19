@@ -1,5 +1,5 @@
 """
-Schermata Giocatori (sotto-tab di Campionato): tutti i giocatori NBA con le statistiche della stagione regolare,
+Schermata Giocatori (sotto-tab di Ricerca): tutti i giocatori NBA con le statistiche della stagione regolare,
 ordinabili toccando l'intestazione, con filtri (nome, ruolo, solo free agent) e 50 righe per pagina.
 Toccando il nome si apre un menu con le azioni sul giocatore (per ora "Offerta", che apre il Mercato col nome
 già scritto). I dati e la logica sono in giocatori.py; qui solo l'interfaccia.

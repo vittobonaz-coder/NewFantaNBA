@@ -7,7 +7,7 @@ App per gestire un campionato privato di fantabasket NBA: una decina di squadre 
 - **Interfaccia:** Flet 0.82.
   - `app.py`: avvio, login, sincronizzazione.
   - `ui_court.py`: interfaccia.
-  - `mercato.py` (dati e RPC del mercato, testabile senza UI) e `ui_mercato.py` (schermata Mercato, sotto-tab di Campionato).
+  - `mercato.py` (dati e RPC del mercato, testabile senza UI) e `ui_mercato.py` (schermata Mercato, sotto-tab di Ricerca, accanto a Giocatori).
   - `giocatori.py` (tabella Giocatori: dati, filtri, ordinamento, cache) e `ui_giocatori.py` (sotto-tab Giocatori); `statistiche.py` (tabellini -> `player_stats`, usato dal cron) e `carica_statistiche.py` (recupero della stagione).
   - `sfide.py` (formazioni delle due squadre di una sfida: cache per la giornata in corso, RPC `gameweek_lineups` per le passate, navigazione tra giornate e sfide con `LeagueRounds`, testabile senza UI) e `ui_sfida.py` (schermata della sfida, aperta toccando una sfida nel Calendario Lega: tab delle giornate e delle sfide, squadra scelta dal risultato).
   - `fanta_obj.py`: modelli (Team, Player).

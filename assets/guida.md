@@ -95,11 +95,11 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
     e la sfida; nel risultato tocca il nome di una squadra per vederne il campo. Cambiando giornata resti sulla
     squadra che stavi guardando. La freccia torna al calendario. Le formazioni delle giornate future restano nascoste;
   - *Calendario NBA*: le partite NBA giorno per giorno, con orari italiani e risultati.
-- **Campionato:**
-  - *Classifica*;
-  - *Mercato*: le offerte di scambio (vedi la sezione Mercato);
+- **Classifica:** la classifica del campionato.
+- **Ricerca:**
   - *Giocatori*: tutti i giocatori NBA con le statistiche della stagione. Tocca un'intestazione per
-    ordinare, usa i filtri per nome, ruolo e free agent. Il pulsante **?** spiega le colonne.
+    ordinare, usa i filtri per nome, ruolo e free agent. Il pulsante **?** spiega le colonne;
+  - *Mercato*: le offerte di scambio (vedi la sezione Mercato).
 - **Impostazioni:** *Gestione Profilo* (nome utente, password, nome della squadra, uscita) e questa *Guida*.
 
 ## Mercato
@@ -109,7 +109,7 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
   giornata successiva.
 - **Offerta:** "cedo un giocatore della mia rosa, prendo un **free agent**", cioè un giocatore che non è in
   nessuna rosa.
-  - Il modo più rapido: in *Campionato → Giocatori* tocca il nome di un free agent → **Offerta**. Si apre il
+  - Il modo più rapido: in *Ricerca → Giocatori* tocca il nome di un free agent → **Offerta**. Si apre il
     Mercato con il nome già scritto e scegli solo chi cedere.
   - Puoi fare fino a **9 offerte** per finestra (numero di squadre + 1). Puoi annullarle finché la finestra è
     aperta.
