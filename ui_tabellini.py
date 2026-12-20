@@ -14,16 +14,21 @@ from typing import Awaitable, Callable
 import flet as ft
 import flet.canvas as cv
 
-from tabellini import (COLUMNS, MOVING_WINDOW, GameLine, PlayerGamesStore, chart_points, gameweek_spans,
-                       group_by_gameweek, moving_average, nearest_index, summarize, y_ticks)
+from tabellini import (COLUMNS, MOVING_WINDOW, GameLine, PlayerGamesStore, bubble_position, chart_points,
+                       chart_width, gameweek_spans, group_by_gameweek, moving_average, nearest_index, summarize,
+                       y_ticks)
 
 # Qui e non da ui_court: ui_court importa questo modulo (niente import circolari)
 WEEKDAYS_IT = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
 DATE_WIDTH, OPP_WIDTH = 66, 54
 CELL_PAD = 4
 DIVIDER = ft.BorderSide(1, "#333333")  # Come la griglia della tabella Giocatori
-CHART_HEIGHT = 180
-AXIS_WIDTH = 26     # Spazio a sinistra per i valori dell'asse y
+CHART_HEIGHT = 190
+SCROLLBAR = 12      # Spazio sotto il grafico per la barra di scorrimento
+AXIS_WIDTH = 28     # Asse y fermo a sinistra, con i valori
+SIDE = 8            # Margine ai lati dei punti (il primo e l'ultimo non toccano i bordi)
+TOP_PAD = 8         # Margine in alto: punti e valori dell'asse non vengono tagliati
+BUBBLE_W, BUBBLE_H = 150, 38  # Fumetto della partita toccata
 X_LABELS = 16       # Spazio in basso per le etichette delle giornate
 MIN_LABEL_SPAN = 18  # Larghezza minima di un tratto per scriverci la giornata (tante giornate: etichette alterne)
 DOT_COLOR, AVERAGE_COLOR, SELECTED_COLOR = ft.Colors.GREY_400, ft.Colors.ORANGE, ft.Colors.AMBER
@@ -34,102 +39,142 @@ def short_date(game: GameLine) -> str:
     return f"{WEEKDAYS_IT[game.day.weekday()][:3]} {game.day:%d/%m}"
 
 
-class FptsChart(ft.Column):
+class FptsChart(ft.Stack):
     """
-    FP di ogni partita giocata (punti) e media mobile (linea) su un canvas del pacchetto Flet, con divisori e
-    etichette delle giornate. Un tocco seleziona la partita più vicina: sotto il grafico data, avversario e FP.
+    FP di ogni partita giocata (punti) e media mobile (linea) disegnati con flet.canvas, con divisori ed
+    etichette delle giornate. Con tante partite l'area dei punti si allarga (almeno PX_PER_GAME a partita) e
+    scorre in orizzontale; l'asse y resta fermo a sinistra e all'apertura si vedono le partite più recenti.
+    Un tocco seleziona la partita più vicina: un fumetto sopra il punto ne mostra data, avversario e FP.
     """
 
     def __init__(self, games: list[GameLine]):
-        super().__init__(spacing=4)
+        super().__init__(height=CHART_HEIGHT + SCROLLBAR)
         self.games = games  # Solo partite giocate con FP, in ordine cronologico
         self.values = [g.fpts or 0.0 for g in games]
         self.average = moving_average(self.values)
         self.ticks = y_ticks(self.values)
         self.spans = gameweek_spans([g.gameweek for g in games])
         self.selected: int | None = None
-        self.size: tuple[float, float] | None = None
+        self.plot_width: float | None = None
+        self.view: tuple[float, float] = (0.0, 1.0)  # Parte visibile dell'area dei punti (scorrendo cambia)
         self.xs: list[float] = []  # Ascisse dei punti nell'ultimo disegno, per trovare il punto toccato
-        self.canvas = cv.Canvas(expand=True, on_resize=self.handle_resize)
-        self.info = ft.Text("Tocca un punto per vedere la partita", size=12, color="grey")
-        self.controls = [
-            ft.GestureDetector(content=ft.Container(self.canvas, height=CHART_HEIGHT), on_tap_down=self.handle_tap),
-            self.info,
-        ]
+        self.dots: list[tuple[float, float]] = []
+        # Canvas invisibile a tutta larghezza: serve solo a sapere quanto spazio c'è (on_resize)
+        measure = cv.Canvas(left=0, top=0, right=0, bottom=0, on_resize=self.handle_resize)
+        self.axis = cv.Canvas(width=AXIS_WIDTH, height=CHART_HEIGHT)
+        self.plot = cv.Canvas(width=1, height=CHART_HEIGHT)
+        # Barra di scorrimento sempre visibile: col mouse si trascina quella (sul telefono si scorre col dito).
+        # L'altezza in più (SCROLLBAR) tiene la barra sotto le etichette delle giornate
+        # Lista orizzontale "rovesciata" (reverse): parte dal fondo, cioè dalle partite più recenti, senza
+        # comandi di scorrimento (uno scroll_to subito dopo il disegno arriva prima del nuovo layout)
+        self.scroller = ft.ListView([ft.GestureDetector(content=self.plot, on_tap_up=self.handle_tap)],
+                                    horizontal=True, reverse=True, scroll=ft.ScrollMode.ALWAYS,
+                                    height=CHART_HEIGHT + SCROLLBAR, expand=True,
+                                    on_scroll=self.handle_scroll, scroll_interval=200)
+        self.controls = [measure, ft.Row([ft.Container(self.axis, alignment=ft.Alignment.TOP_LEFT), self.scroller],
+                                         spacing=0, vertical_alignment=ft.CrossAxisAlignment.START)]
 
     async def handle_resize(self, e: cv.CanvasResizeEvent) -> None:
-        """Il canvas conosce la sua larghezza solo dopo essere comparso: si disegna qui (e a ogni resize)."""
-        self.size = (e.width, e.height)
-        self.draw()
-        self.canvas.update()
-
-    async def handle_tap(self, e) -> None:
-        if self.size is None or e.local_position is None:
-            return
-        self.selected = nearest_index(self.xs, e.local_position.x)
-        if self.selected is None:
-            return
-        game = self.games[self.selected]
-        week = f" · G{game.gameweek}" if game.gameweek is not None else ""
-        self.info.value = (f"{short_date(game)} {game.opponent_text}{week}: {self.values[self.selected]:.1f} FP"
-                           f" · media ultime {MOVING_WINDOW}: {self.average[self.selected]:.1f}")
-        self.info.color, self.info.weight = SELECTED_COLOR, ft.FontWeight.BOLD
+        """Il canvas conosce la larghezza solo dopo essere comparso: si disegna qui (e a ogni resize)."""
+        available = max(e.width - AXIS_WIDTH, 1)
+        self.plot_width = chart_width(len(self.values), available)
+        self.view = (self.plot_width - available, self.plot_width)  # All'inizio: la fine (lista rovesciata)
+        self.plot.width = self.plot_width
         self.draw()
         self.update()
 
+    async def handle_scroll(self, e: ft.OnScrollEvent) -> None:
+        """Tiene la parte visibile: il fumetto ci deve stare dentro. Rovesciata: pixels conta dalla fine."""
+        if self.plot_width is not None:
+            right = self.plot_width - e.pixels
+            self.view = (right - e.viewport_dimension, right)
+
+    async def handle_tap(self, e) -> None:
+        """Tocco completato (non un trascinamento per scorrere): seleziona o deseleziona la partita più vicina."""
+        if e.local_position is None or not self.xs:
+            return
+        index = nearest_index(self.xs, e.local_position.x)
+        self.selected = None if index == self.selected else index
+        self.draw()
+        self.plot.update()
+
     def draw(self) -> None:
-        width, height = self.size or (0, 0)
-        pad = 8  # Margine in alto: punti e valori dell'asse non vengono tagliati
-        left = AXIS_WIDTH + 6
-        plot_w, plot_h = max(width - left - 6, 1), max(height - pad - X_LABELS, 1)
+        width, height = self.plot_width or 1, CHART_HEIGHT
+        plot_w, plot_h = max(width - 2 * SIDE, 1), max(height - TOP_PAD - X_LABELS, 1)
         top_value = self.ticks[-1]
-        shift = lambda pts: [(x + left, y + pad) for x, y in pts]  # noqa: E731
+        bottom = TOP_PAD + plot_h
         grid = ft.Paint(color=ft.Colors.GREY_800, stroke_width=1)
+        axis: list[cv.Shape] = []
         shapes: list[cv.Shape] = []
-        for tick in self.ticks:  # Linee orizzontali con il valore a sinistra
-            y = pad + plot_h * (1 - tick / top_value)
-            shapes.append(cv.Line(AXIS_WIDTH, y, width, y, paint=grid))
-            shapes.append(cv.Text(0, y - 7, f"{tick:.0f}", style=AXIS_TEXT))
-        dots = shift(chart_points(self.values, plot_w, plot_h, top_value))
-        self.xs = [x for x, _ in dots]
+        for tick in self.ticks:  # Linee orizzontali nel grafico, valori nell'asse fermo a sinistra
+            y = TOP_PAD + plot_h * (1 - tick / top_value)
+            shapes.append(cv.Line(0, y, width, y, paint=grid))
+            axis.append(cv.Text(AXIS_WIDTH - 4, y, f"{tick:.0f}", style=AXIS_TEXT, alignment=ft.Alignment.CENTER_RIGHT))
+        self.axis.shapes = axis
+        self.dots = [(x + SIDE, y + TOP_PAD) for x, y in chart_points(self.values, plot_w, plot_h, top_value)]
+        self.xs = [x for x, _ in self.dots]
         # Giornate: divisorio verticale a metà tra l'ultima partita di una e la prima della successiva
         divider = ft.Paint(color=ft.Colors.GREY_700, stroke_width=1, stroke_dash_pattern=[3, 3])
-        bottom = pad + plot_h
         for prev, span in zip(self.spans, self.spans[1:]):
             x = (self.xs[prev.last] + self.xs[span.first]) / 2
-            shapes.append(cv.Line(x, pad, x, bottom, paint=divider))
+            shapes.append(cv.Line(x, TOP_PAD, x, bottom, paint=divider))
         last_label = -1e9
-        for i, span in enumerate(self.spans):
-            start = (self.xs[span.first - 1] + self.xs[span.first]) / 2 if span.first else left
+        for span in self.spans:
+            start = (self.xs[span.first - 1] + self.xs[span.first]) / 2 if span.first else 0
             end = (self.xs[span.last] + self.xs[span.last + 1]) / 2 if span.last + 1 < len(self.xs) else width
             center = (start + end) / 2
             if center - last_label >= MIN_LABEL_SPAN:  # Etichette che non si sovrappongono
                 shapes.append(cv.Text(center, bottom + 2, span.label, style=AXIS_TEXT,
                                       alignment=ft.Alignment.TOP_CENTER))
                 last_label = center
-        line = shift(chart_points(self.average, plot_w, plot_h, top_value))
-        if self.selected is not None:  # Partita selezionata: linea verticale e cerchio evidenziato
-            x, y = dots[self.selected]
-            shapes.append(cv.Line(x, pad, x, bottom, paint=ft.Paint(color=SELECTED_COLOR, stroke_width=1)))
-        shapes += [cv.Circle(x, y, 3, paint=ft.Paint(color=DOT_COLOR)) for x, y in dots]
+        shapes += [cv.Circle(x, y, 3, paint=ft.Paint(color=DOT_COLOR)) for x, y in self.dots]
+        line = [(x + SIDE, y + TOP_PAD) for x, y in chart_points(self.average, plot_w, plot_h, top_value)]
         if len(line) > 1:
             shapes.append(cv.Points([ft.Offset(x, y) for x, y in line], point_mode=cv.PointMode.POLYGON,
                                     paint=ft.Paint(color=AVERAGE_COLOR, stroke_width=2.5,
                                                    style=ft.PaintingStyle.STROKE, stroke_cap=ft.StrokeCap.ROUND)))
         if self.selected is not None:
-            x, y = dots[self.selected]
-            shapes.append(cv.Circle(x, y, 6, paint=ft.Paint(color=SELECTED_COLOR)))
-        self.canvas.shapes = shapes
+            shapes += self._bubble(self.selected, width)
+        self.plot.shapes = shapes
+
+    def _bubble(self, index: int, width: float) -> list[cv.Shape]:
+        """Punto evidenziato e fumetto con data, avversario, giornata, FP e media mobile."""
+        game, (x, y) = self.games[index], self.dots[index]
+        week = f" · G{game.gameweek}" if game.gameweek is not None else ""
+        left, top = bubble_position(x, y, BUBBLE_W, BUBBLE_H, *self.view)
+        return [
+            cv.Circle(x, y, 6, paint=ft.Paint(color=SELECTED_COLOR)),
+            cv.Rect(left, top, BUBBLE_W, BUBBLE_H, border_radius=6, paint=ft.Paint(color=ft.Colors.GREY_900)),
+            cv.Rect(left, top, BUBBLE_W, BUBBLE_H, border_radius=6,
+                    paint=ft.Paint(color=SELECTED_COLOR, stroke_width=1, style=ft.PaintingStyle.STROKE)),
+            cv.Text(left + BUBBLE_W / 2, top + 5, f"{short_date(game)} {game.opponent_text}{week}",
+                    style=ft.TextStyle(size=11, color=ft.Colors.GREY_300), alignment=ft.Alignment.TOP_CENTER),
+            cv.Text(left + BUBBLE_W / 2, top + 20,
+                    f"{self.values[index]:.1f} FP · media {self.average[index]:.1f}",
+                    style=ft.TextStyle(size=12, color=SELECTED_COLOR, weight=ft.FontWeight.BOLD),
+                    alignment=ft.Alignment.TOP_CENTER),
+        ]
 
 
-def legend() -> ft.Row:
-    return ft.Row([
-        ft.Container(width=8, height=8, border_radius=4, bgcolor=DOT_COLOR),
-        ft.Text("FP partita", size=11, color="grey"),
-        ft.Container(width=16, height=3, bgcolor=AVERAGE_COLOR),
-        ft.Text(f"media ultime {MOVING_WINDOW}", size=11, color="grey"),
-        ft.Text("· G = giornata", size=11, color="grey"),
-    ], spacing=6, wrap=True)
+def legend() -> ft.Column:
+    return ft.Column([
+        ft.Row([
+            ft.Container(width=8, height=8, border_radius=4, bgcolor=DOT_COLOR),
+            ft.Text("FP partita", size=11, color="grey"),
+            ft.Container(width=16, height=3, bgcolor=AVERAGE_COLOR),
+            ft.Text(f"media ultime {MOVING_WINDOW}", size=11, color="grey"),
+            ft.Text("G = giornata", size=11, color="grey"),
+        ], spacing=6, wrap=True),
+        ft.Text("Tocca un punto per i dettagli; con tante partite il grafico scorre di lato", size=11,
+                color="grey"),
+    ], spacing=2)
+
+
+def section_title(text: str, first: bool = False) -> ft.Container:
+    """Titolo di sezione: più grande del testo e staccato dalla sezione sopra."""
+    return ft.Container(ft.Text(text, size=15, weight=ft.FontWeight.BOLD),
+                        padding=ft.Padding.only(top=0 if first else 14),
+                        border=None if first else ft.Border.only(top=DIVIDER))
 
 
 class BoxScoresView(ft.Column):
@@ -185,13 +230,13 @@ class BoxScoresView(ft.Column):
                               if k in avg)
         played = [g for g in games if not g.dnp and g.fpts is not None]
         header = [
-            ft.Text("MEDIE A PARTITA (partite giocate)", size=11, color="grey", weight=ft.FontWeight.BOLD),
+            section_title("Medie a partita (partite giocate)", first=True),
             ft.Row([ft.Text(f"{avg['fpts']:.1f} FP" if "fpts" in avg else "- FP", size=16, weight="bold",
                             color="amber"),
                     ft.Text(averages, size=13)], spacing=10, wrap=True),
             ft.Text(f"FP medio in casa {summary.home.text} · in trasferta {summary.away.text}", size=12,
                     color="grey"),
-            ft.Text("FP PARTITA PER PARTITA", size=11, color="grey", weight=ft.FontWeight.BOLD),
+            section_title("FP partita per partita"),
         ]
         chart = [legend(), FptsChart(played)] if played else []
         toggle = ft.Checkbox(label="Tutte le colonne", value=False, on_change=self.handle_toggle)
@@ -202,7 +247,8 @@ class BoxScoresView(ft.Column):
             size=11, color="grey")
         if not played:
             header.pop()  # Niente grafico: via anche il suo titolo
-        return ft.ListView(header + chart + [toggle, table, notes], expand=True, spacing=8,
+        return ft.ListView(header + chart + [section_title("Partite per giornata"), toggle, table, notes],
+                           expand=True, spacing=8,
                            padding=ft.Padding.only(left=8, right=8, bottom=16))
 
     def _table(self, games: list[GameLine]) -> ft.Column:

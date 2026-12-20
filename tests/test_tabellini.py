@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from tabellini import (COLUMNS, GameLine, PlayerGamesStore, chart_points, gameweek_spans, group_by_gameweek,
+from tabellini import (COLUMNS, bubble_position, chart_width, GameLine, PlayerGamesStore, chart_points, gameweek_spans, group_by_gameweek,
                        moving_average, nearest_index, parse_games, summarize, y_ticks)
 
 
@@ -118,3 +118,12 @@ def test_tratti_per_giornata_e_punto_piu_vicino():
     assert spans[0].label == "G6" and gameweek_spans([None])[0].label == "-"
     assert nearest_index([0, 50, 100], 70) == 1 and nearest_index([0, 50, 100], 80) == 2
     assert nearest_index([], 10) is None
+
+
+def test_larghezza_del_grafico_e_fumetto():
+    assert chart_width(10, 300) == 300 and chart_width(40, 300) == 640
+    assert bubble_position(100, 80, 60, 30, 0, 400) == (70, 40)     # Sopra, centrato
+    assert bubble_position(10, 80, 60, 30, 0, 400) == (0, 40)       # Bordo sinistro
+    assert bubble_position(390, 80, 60, 30, 0, 400) == (340, 40)    # Bordo destro
+    assert bubble_position(100, 20, 60, 30, 0, 400) == (70, 30)     # Niente spazio sopra: sotto il punto
+    assert bubble_position(210, 80, 60, 30, 200, 500) == (200, 40)  # Grafico scorso: bordo della parte visibile

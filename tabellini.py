@@ -245,6 +245,25 @@ def nearest_index(xs: list[float], x: float) -> int | None:
     return min(range(len(xs)), key=lambda i: abs(xs[i] - x))
 
 
+PX_PER_GAME = 16  # Spazio minimo per partita: con tante partite il grafico si allarga e scorre
+
+
+def chart_width(games: int, available: float, px_per_game: float = PX_PER_GAME) -> float:
+    """Larghezza dell'area dei punti: quella disponibile, o di più se le partite non ci stanno (si scorre)."""
+    return max(available, games * px_per_game)
+
+
+def bubble_position(x: float, y: float, bubble_w: float, bubble_h: float, view_left: float, view_right: float,
+                    gap: float = 10) -> tuple[float, float]:
+    """
+    Angolo in alto a sinistra del fumetto del punto (x, y): centrato sopra il punto e dentro la parte visibile
+    del grafico (view_left-view_right, che cambia scorrendo); sotto il punto se sopra non c'è spazio.
+    """
+    left = min(max(view_left, x - bubble_w / 2), max(view_left, view_right - bubble_w))
+    top = y - gap - bubble_h
+    return left, (top if top >= 0 else y + gap)
+
+
 class PlayerGamesStore:
     """
     Tabellini dei giocatori, scaricati una volta e tenuti in memoria (pattern Repository: la schermata chiede

@@ -105,7 +105,7 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
 - **Impostazioni:** *Gestione Profilo* (nome utente, password, nome della squadra, uscita) e questa *Guida*.
 - **Tabellini:** le statistiche di ogni partita della stagione di un giocatore, raggruppate per giornata
   (dalla più recente). In alto le medie, l'FP medio in casa e in trasferta e il grafico dell'FP partita per
-  partita (divisori e etichette G1, G2… per le giornate; tocca un punto per data, avversario e FP esatto), con la linea della media delle ultime 5 partite. **DNP** = partita della sua squadra in cui non è
+  partita (divisori e etichette G1, G2… per le giornate; tocca un punto per data, avversario e FP esatto; con tante partite il grafico scorre di lato), con la linea della media delle ultime 5 partite. **DNP** = partita della sua squadra in cui non è
   sceso in campo. *Tutte le colonne* aggiunge risultato, rubate, stoppate, palle perse, tiri e +/-.
   L'FP usa i pesi di punteggio attuali: nelle giornate 1-7 può differire da quello usato allora.
 
