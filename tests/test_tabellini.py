@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from tabellini import (COLUMNS, bubble_position, chart_width, GameLine, PlayerGamesStore, chart_points, gameweek_bests, gameweek_spans, group_by_gameweek,
+from tabellini import (COLUMNS, bubble_position, chart_width, GameLine, PlayerGamesStore, chart_points, gameweek_bests, gameweek_spans, gameweek_stats, group_by_gameweek,
                        moving_average, nearest_index, parse_games, summarize, y_ticks)
 
 
@@ -134,3 +134,28 @@ def test_gameweek_bests_partita_migliore_della_giornata():
     values = [20.0, 35.0, 10.0, 18.0, 18.0, 40.0]
     spans = gameweek_spans([1, 1, 1, 2, 2, None])
     assert gameweek_bests(values, spans) == {1, 3}
+
+
+def test_gameweek_stats_per_numero_di_partite():
+    """
+    Vale la migliore della giornata; i DNP contano tra le partite della giornata ma non nel punteggio.
+    Escluse: la giornata in corso (8), quelle di soli DNP (3) e le partite fuori giornata.
+    """
+    games = parse_games({"games": [
+        game(1, "2026-10-20", fpts=30.0), game(1, "2026-10-22", fpts=50.0),                 # 2 partite: 50
+        game(2, "2026-10-27", fpts=40.0), game(2, "2026-10-29", dnp=True),                  # 2 partite: 40
+        game(3, "2026-11-03", dnp=True),                                                    # solo DNP: esclusa
+        game(4, "2026-11-10", fpts=20.0), game(4, "2026-11-11", fpts=60.0),
+        game(4, "2026-11-13", fpts=35.0),                                                   # 3 partite: 60
+        game(None, "2026-12-01", fpts=90.0),                                                # fuori giornata
+        game(8, "2026-12-15", fpts=80.0),                                                   # in corso
+    ]})
+    stats = gameweek_stats(games, current_gw=8)
+    assert stats.gameweeks == 3
+    assert stats.average == pytest.approx(50.0)
+    assert [(r.games, r.gameweeks, r.average) for r in stats.by_games] == [(2, 2, 45.0), (3, 1, 60.0)]
+
+
+def test_gameweek_stats_senza_giornate_concluse():
+    stats = gameweek_stats(parse_games({"games": [game(1, "2026-10-20")]}), current_gw=1)
+    assert stats.gameweeks == 0 and stats.average is None and stats.by_games == []

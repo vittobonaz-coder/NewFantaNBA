@@ -181,6 +181,57 @@ def summarize(games: list[GameLine]) -> Summary:
                    _split([g for g in played if g.home]), _split([g for g in played if not g.home]))
 
 
+@dataclass(frozen=True)
+class GameweekScore:
+    """Una giornata conclusa: partite della squadra (DNP compresi) e partita migliore, quella che conta."""
+    gameweek: int
+    games: int
+    best: float
+
+
+@dataclass(frozen=True)
+class ScoreByGames:
+    """Punteggio di giornata medio nelle giornate con lo stesso numero di partite."""
+    games: int
+    gameweeks: int
+    average: float
+
+
+@dataclass(frozen=True)
+class GameweekStats:
+    gameweeks: int
+    average: float | None  # Media dei punteggi di giornata
+    by_games: list[ScoreByGames]  # Per numero di partite, crescente
+
+
+def gameweek_scores(games: list[GameLine], current_gw: int | None) -> list[GameweekScore]:
+    """
+    Punteggio di giornata come nel cron: la partita migliore tra quelle giocate. Solo giornate concluse
+    (prima di current_gw: quella in corso ha ancora partite da giocare) e con almeno una partita giocata
+    (una giornata di soli DNP dice che non ha giocato, non quanto vale). Fuori giornata: escluse.
+    """
+    by_gw: dict[int, list[GameLine]] = {}
+    for game in games:
+        if game.gameweek is not None and (current_gw is None or game.gameweek < current_gw):
+            by_gw.setdefault(game.gameweek, []).append(game)
+    scores = []
+    for gw, gw_games in sorted(by_gw.items()):
+        played = [g.fpts for g in gw_games if not g.dnp and g.fpts is not None]
+        if played:
+            scores.append(GameweekScore(gw, len(gw_games), max(played)))
+    return scores
+
+
+def gameweek_stats(games: list[GameLine], current_gw: int | None) -> GameweekStats:
+    """Media dei punteggi di giornata, in tutto e per numero di partite nella giornata."""
+    scores = gameweek_scores(games, current_gw)
+    groups: dict[int, list[float]] = {}
+    for score in scores:
+        groups.setdefault(score.games, []).append(score.best)
+    by_games = [ScoreByGames(n, len(values), sum(values) / len(values)) for n, values in sorted(groups.items())]
+    return GameweekStats(len(scores), _mean([s.best for s in scores]), by_games)
+
+
 def moving_average(values: list[float], window: int = MOVING_WINDOW) -> list[float]:
     """Media della partita e delle precedenti, fino a window partite (all'inizio su quelle che ci sono)."""
     return [sum(values[max(0, i - window + 1):i + 1]) / (i + 1 - max(0, i - window + 1))

@@ -1663,6 +1663,7 @@ class MainDashboard(ft.Tabs):
         # Larghezza della pagina: campo affiancato ed etichette più grandi sul PC (apply_width a ogni resize)
         self.layout = Layout(width, desktop)
         self.layout.open_box_scores = self.open_box_scores
+        self.current_gw = current_gw  # Per i Tabellini: la giornata in corso non conta nei punteggi di giornata
         self.box_scores_return: Callable[[], None] | None = None  # Al ritorno dai Tabellini (es. riapre il dettaglio)
 
         # Subito solo la Squadra (la prima vista). Le altre si costruiscono alla prima apertura del tab:
@@ -1767,7 +1768,8 @@ class MainDashboard(ft.Tabs):
     async def open_box_scores(self, player_id: int, name: str, subtitle: str,
                               on_return: Callable[[], None] | None = None) -> None:
         """Tabellini del giocatore a tutto schermo; on_return al ritorno (es. riapre il dettaglio della card)."""
-        view = self.box_view = BoxScoresView(player_id, name, subtitle, BOX_SCORES, self.close_box_scores)
+        view = self.box_view = BoxScoresView(player_id, name, subtitle, BOX_SCORES, self.close_box_scores,
+                                                 current_gw=self.current_gw)
         self.box_scores_return = on_return
         self.box_layer.content = max_width(view, 900)
         self.box_layer.visible = True

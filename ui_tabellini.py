@@ -2,7 +2,7 @@
 Schermata Tabellini: le statistiche di ogni partita della stagione di un giocatore, a tutto schermo sopra la
 dashboard (MainDashboard.open_box_scores in ui_court.py). Si apre dal menu del nome nella tabella Giocatori e dal
 pulsante "Tabellini" nel dettaglio della card; la freccia (o Indietro su Android) riporta dove si era.
-Dall'alto: medie della stagione e casa/trasferta, grafico dell'FP partita per partita con la media mobile,
+Dall'alto: medie della stagione e casa/trasferta, punteggio di giornata (in tutto e per numero di partite), grafico dell'FP partita per partita con la media mobile,
 tabella delle partite raggruppate per giornata (dalla più recente), con "Tutte le colonne".
 I dati e i calcoli sono in tabellini.py.
 """
@@ -15,7 +15,7 @@ import flet as ft
 import flet.canvas as cv
 
 from tabellini import (COLUMNS, MOVING_WINDOW, GameLine, PlayerGamesStore, bubble_position, chart_points,
-                       chart_width, gameweek_bests, gameweek_spans, group_by_gameweek, moving_average, nearest_index, summarize,
+                       chart_width, gameweek_bests, gameweek_spans, gameweek_stats, group_by_gameweek, moving_average, nearest_index, summarize,
                        y_ticks)
 
 # Qui e non da ui_court: ui_court importa questo modulo (niente import circolari)
@@ -195,9 +195,10 @@ class BoxScoresView(ft.Column):
     """Tabellini di un giocatore. on_close: coroutine che toglie la schermata (MainDashboard.close_box_scores)."""
 
     def __init__(self, player_id: int, name: str, subtitle: str, store: PlayerGamesStore,
-                 on_close: Callable[[], Awaitable[None]]):
+                 on_close: Callable[[], Awaitable[None]], current_gw: int | None = None):
         super().__init__(expand=True, spacing=6)
         self.player_id = player_id
+        self.current_gw = current_gw  # Giornata in corso: esclusa dai punteggi di giornata (non è finita)
         self.store = store
         self.on_close = on_close
         self.closed = False  # Chiusa prima che arrivassero i dati: la risposta si scarta
@@ -250,6 +251,7 @@ class BoxScoresView(ft.Column):
                     ft.Text(averages, size=13)], spacing=10, wrap=True),
             ft.Text(f"FP medio in casa {summary.home.text} · in trasferta {summary.away.text}", size=12,
                     color="grey"),
+            *self._gameweek_section(games, avg.get("fpts")),
             section_title("FP partita per partita"),
         ]
         chart = [legend(), FptsChart(played)] if played else []
@@ -264,6 +266,31 @@ class BoxScoresView(ft.Column):
         return ft.ListView(header + chart + [section_title("Partite per giornata"), toggle, table, notes],
                            expand=True, spacing=8,
                            padding=ft.Padding.only(left=8, right=8, bottom=16))
+
+    def _gameweek_section(self, games: list[GameLine], per_game: float | None) -> list[ft.Control]:
+        """Punteggio di giornata (la partita migliore): media, scarto dalla media a partita e per numero di partite."""
+        stats = gameweek_stats(games, self.current_gw)
+        if stats.average is None:
+            return []
+        gain = f" ({stats.average - per_game:+.1f} sulla media a partita)" if per_game is not None else ""
+
+        def row(values: tuple[str, str, str], color: str | None = None, weight: str | None = None) -> ft.Row:
+            return ft.Row([ft.Text(v, size=12, width=w, color=color, weight=weight,
+                                   text_align=ft.TextAlign.RIGHT if i else ft.TextAlign.LEFT)
+                           for i, (v, w) in enumerate(zip(values, (130, 70, 80)))], spacing=8)
+
+        table = [row(("Partite in giornata", "Giornate", "Media FP"), color="grey")]
+        table += [row((str(r.games), str(r.gameweeks), f"{r.average:.1f}"), weight="bold") for r in stats.by_games]
+        return [
+            section_title("Punteggio di giornata"),
+            ft.Text(spans=[ft.TextSpan(f"{stats.average:.1f} FP", ft.TextStyle(size=16, weight=ft.FontWeight.BOLD,
+                                                                                color=ft.Colors.AMBER)),
+                           ft.TextSpan(f" di media{gain}", ft.TextStyle(size=13))]),
+            ft.Text(f"Conta la partita migliore della giornata. {stats.gameweeks} giornate concluse in cui ha "
+                    "giocato; le partite in giornata comprendono i DNP.", size=12, color="grey"),
+            ft.Column(table, spacing=2),
+            ft.Text("Con poche giornate per riga le medie dipendono molto dal caso.", size=11, color="grey"),
+        ]
 
     def _table(self, games: list[GameLine]) -> ft.Column:
         """Griglia con divisori di righe e colonne; una riga per partita sotto il titolo della giornata."""
