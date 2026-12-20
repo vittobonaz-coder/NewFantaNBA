@@ -3,8 +3,8 @@ from datetime import date
 
 import pytest
 
-from tabellini import (COLUMNS, GameLine, PlayerGamesStore, chart_points, chart_top, group_by_gameweek,
-                       moving_average, parse_games, summarize)
+from tabellini import (COLUMNS, GameLine, PlayerGamesStore, chart_points, gameweek_spans, group_by_gameweek,
+                       moving_average, nearest_index, parse_games, summarize, y_ticks)
 
 
 def game(gw, day, home=True, fpts=40.0, dnp=False, **stats):
@@ -65,7 +65,6 @@ def test_media_mobile():
 
 
 def test_coordinate_del_grafico():
-    assert chart_top([0, 37.5]) == 40 and chart_top([]) == 10 and chart_top([40]) == 40
     assert chart_points([0, 20, 40], width=100, height=50, top=40) == [(0, 50), (50, 25), (100, 0)]
     assert chart_points([20], width=100, height=50, top=40) == [(50, 25)]  # Un punto solo: al centro
     assert chart_points([-5], width=100, height=50, top=40) == [(50, 50)]  # Negativi sulla linea dello zero
@@ -100,3 +99,22 @@ def test_store_senza_rete_o_senza_funzione_nessuna_cache(rpc):
 
 def test_colonna_risultato_anche_per_i_dnp():
     assert GameLine.from_json(game(6, "2026-11-30", dnp=True)).text(col("res")) == "V 120-111"
+
+
+@pytest.mark.parametrize("values, expected", [
+    ([12, 61], [0, 10, 20, 30, 40, 50, 60, 70]),
+    ([12, 48], [0, 10, 20, 30, 40, 50]),
+    ([3, 8], [0, 5, 10]),                      # Almeno due linee sopra lo zero
+    ([], [0, 5, 10]),
+    ([130], [0, 20, 40, 60, 80, 100, 120, 140]),
+])
+def test_valori_asse_y(values, expected):
+    assert y_ticks(values) == expected
+
+
+def test_tratti_per_giornata_e_punto_piu_vicino():
+    spans = gameweek_spans([6, 6, 7, 8, 8, 8])
+    assert [(s.gameweek, s.first, s.last) for s in spans] == [(6, 0, 1), (7, 2, 2), (8, 3, 5)]
+    assert spans[0].label == "G6" and gameweek_spans([None])[0].label == "-"
+    assert nearest_index([0, 50, 100], 70) == 1 and nearest_index([0, 50, 100], 80) == 2
+    assert nearest_index([], 10) is None

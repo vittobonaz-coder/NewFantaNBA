@@ -200,10 +200,49 @@ def chart_points(values: list[float], width: float, height: float, top: float) -
     return [(x0 + i * step, height - max(0.0, min(v, top)) / top * height) for i, v in enumerate(values)]
 
 
-def chart_top(values: list[float]) -> float:
-    """Massimo dell'asse y: il valore più alto arrotondato per eccesso a 10 (almeno 10)."""
-    highest = max(values, default=0)
-    return max(10.0, -(-highest // 10) * 10)
+Y_STEPS = (5, 10, 20, 25, 50, 100)  # Passi "tondi" dell'asse y
+MAX_Y_LINES = 8                     # Linee orizzontali sopra lo zero, al massimo
+
+
+def y_ticks(values: list[float]) -> list[float]:
+    """
+    Valori dell'asse y, da 0 al primo multiplo del passo sopra il massimo: il passo più piccolo tra Y_STEPS con
+    non più di MAX_Y_LINES linee (es. massimo 61 -> 0, 10, ..., 70). L'ultimo valore è il massimo del grafico.
+    """
+    highest = max(max(values, default=0), 1)
+    step = next((s for s in Y_STEPS if -(-highest // s) <= MAX_Y_LINES), Y_STEPS[-1])
+    lines = max(2, int(-(-highest // step)))
+    return [float(step * i) for i in range(lines + 1)]
+
+
+@dataclass(frozen=True)
+class GameweekSpan:
+    """Partite consecutive della stessa giornata nel grafico (indici dei punti, first e last compresi)."""
+    gameweek: int | None
+    first: int
+    last: int
+
+    @property
+    def label(self) -> str:
+        return f"G{self.gameweek}" if self.gameweek is not None else "-"
+
+
+def gameweek_spans(gameweeks: list[int | None]) -> list[GameweekSpan]:
+    """Tratti del grafico per giornata, per i divisori verticali e le etichette dell'asse x."""
+    spans: list[GameweekSpan] = []
+    for i, gw in enumerate(gameweeks):
+        if spans and spans[-1].gameweek == gw:
+            spans[-1] = GameweekSpan(gw, spans[-1].first, i)
+        else:
+            spans.append(GameweekSpan(gw, i, i))
+    return spans
+
+
+def nearest_index(xs: list[float], x: float) -> int | None:
+    """Indice del punto più vicino in orizzontale a x (il tocco sul grafico); None senza punti."""
+    if not xs:
+        return None
+    return min(range(len(xs)), key=lambda i: abs(xs[i] - x))
 
 
 class PlayerGamesStore:
