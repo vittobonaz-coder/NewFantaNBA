@@ -351,6 +351,13 @@ Aggiornare a fine di ogni fase: data, cosa è stato fatto, commit, cosa resta da
     `update public.app_release set latest_version = '1.0.3', updated_at = now();`; avviso alla lega; facoltativo,
     cancellare le bozze `v1.0.3-rc.1` e "Bonkest 1.0.2".
   - L'app Mac è uscita con la 1.0.3 (il file è nella release); la sua chiusura è nella voce "App per Mac" sopra.
+- **Versione 1.1.0 (20/12/2026), in prova.** Novità in `docs/novita/1.1.0.md`: tab riorganizzati (Classifica,
+  Ricerca), Sfida dal Calendario Lega (RPC `gameweek_lineups`), Tabellini (RPC `player_games`, con punteggio di
+  giornata e cerchio sulla partita che conta), punteggi di squadre e sfide con 2 decimali. Migrazioni
+  `gameweek_lineups` e `sql/2026-12_tabellini_giocatore.sql` già eseguite. Tag `v1.1.0-rc.1` su `app-nativa`
+  (`f1f0c201`): workflow verde per Android, Windows e Mac, bozza pre-release su GitHub.
+  - **Da fare da te:** prova di `rc.1` su Android, Windows (e Mac, se l'amico può); poi, con il tuo OK, `main`,
+    tag `v1.1.0`, Publish e `app_release` come per la 1.0.3.
 
 ## Decisioni prese
 
