@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from tabellini import (COLUMNS, bubble_position, chart_width, GameLine, PlayerGamesStore, chart_points, gameweek_spans, group_by_gameweek,
+from tabellini import (COLUMNS, bubble_position, chart_width, GameLine, PlayerGamesStore, chart_points, gameweek_bests, gameweek_spans, group_by_gameweek,
                        moving_average, nearest_index, parse_games, summarize, y_ticks)
 
 
@@ -127,3 +127,10 @@ def test_larghezza_del_grafico_e_fumetto():
     assert bubble_position(390, 80, 60, 30, 0, 400) == (340, 40)    # Bordo destro
     assert bubble_position(100, 20, 60, 30, 0, 400) == (70, 30)     # Niente spazio sopra: sotto il punto
     assert bubble_position(210, 80, 60, 30, 200, 500) == (200, 40)  # Grafico scorso: bordo della parte visibile
+
+
+def test_gameweek_bests_partita_migliore_della_giornata():
+    """Conta la migliore di ogni giornata (a pari punteggio la prima); fuori giornata nessuna."""
+    values = [20.0, 35.0, 10.0, 18.0, 18.0, 40.0]
+    spans = gameweek_spans([1, 1, 1, 2, 2, None])
+    assert gameweek_bests(values, spans) == {1, 3}

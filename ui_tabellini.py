@@ -15,7 +15,7 @@ import flet as ft
 import flet.canvas as cv
 
 from tabellini import (COLUMNS, MOVING_WINDOW, GameLine, PlayerGamesStore, bubble_position, chart_points,
-                       chart_width, gameweek_spans, group_by_gameweek, moving_average, nearest_index, summarize,
+                       chart_width, gameweek_bests, gameweek_spans, group_by_gameweek, moving_average, nearest_index, summarize,
                        y_ticks)
 
 # Qui e non da ui_court: ui_court importa questo modulo (niente import circolari)
@@ -29,9 +29,11 @@ AXIS_WIDTH = 28     # Asse y fermo a sinistra, con i valori
 SIDE = 8            # Margine ai lati dei punti (il primo e l'ultimo non toccano i bordi)
 TOP_PAD = 8         # Margine in alto: punti e valori dell'asse non vengono tagliati
 BUBBLE_W, BUBBLE_H = 150, 38  # Fumetto della partita toccata
+BEST_EXTRA = 14     # Riga in più nel fumetto della partita che conta per la giornata
 X_LABELS = 16       # Spazio in basso per le etichette delle giornate
 MIN_LABEL_SPAN = 18  # Larghezza minima di un tratto per scriverci la giornata (tante giornate: etichette alterne)
-DOT_COLOR, AVERAGE_COLOR, SELECTED_COLOR = ft.Colors.GREY_400, ft.Colors.ORANGE, ft.Colors.AMBER
+DOT_COLOR, AVERAGE_COLOR, SELECTED_COLOR = ft.Colors.GREY_400, ft.Colors.ORANGE, ft.Colors.WHITE
+BEST_COLOR = ft.Colors.AMBER  # Cerchio vuoto: la partita che conta (ambra come nel dettaglio della card)
 AXIS_TEXT = ft.TextStyle(size=10, color=ft.Colors.GREY_500)
 
 
@@ -45,6 +47,7 @@ class FptsChart(ft.Stack):
     etichette delle giornate. Con tante partite l'area dei punti si allarga (almeno PX_PER_GAME a partita) e
     scorre in orizzontale; l'asse y resta fermo a sinistra e all'apertura si vedono le partite più recenti.
     Un tocco seleziona la partita più vicina: un fumetto sopra il punto ne mostra data, avversario e FP.
+    Un cerchio vuoto segna in ogni giornata la partita migliore, quella che conta per il punteggio di giornata.
     """
 
     def __init__(self, games: list[GameLine]):
@@ -54,6 +57,7 @@ class FptsChart(ft.Stack):
         self.average = moving_average(self.values)
         self.ticks = y_ticks(self.values)
         self.spans = gameweek_spans([g.gameweek for g in games])
+        self.bests = gameweek_bests(self.values, self.spans)
         self.selected: int | None = None
         self.plot_width: float | None = None
         self.view: tuple[float, float] = (0.0, 1.0)  # Parte visibile dell'area dei punti (scorrendo cambia)
@@ -128,6 +132,8 @@ class FptsChart(ft.Stack):
                                       alignment=ft.Alignment.TOP_CENTER))
                 last_label = center
         shapes += [cv.Circle(x, y, 3, paint=ft.Paint(color=DOT_COLOR)) for x, y in self.dots]
+        ring = ft.Paint(color=BEST_COLOR, stroke_width=1.5, style=ft.PaintingStyle.STROKE)
+        shapes += [cv.Circle(*self.dots[i], 6, paint=ring) for i in sorted(self.bests)]
         line = [(x + SIDE, y + TOP_PAD) for x, y in chart_points(self.average, plot_w, plot_h, top_value)]
         if len(line) > 1:
             shapes.append(cv.Points([ft.Offset(x, y) for x, y in line], point_mode=cv.PointMode.POLYGON,
@@ -141,11 +147,13 @@ class FptsChart(ft.Stack):
         """Punto evidenziato e fumetto con data, avversario, giornata, FP e media mobile."""
         game, (x, y) = self.games[index], self.dots[index]
         week = f" · G{game.gameweek}" if game.gameweek is not None else ""
-        left, top = bubble_position(x, y, BUBBLE_W, BUBBLE_H, *self.view)
-        return [
-            cv.Circle(x, y, 6, paint=ft.Paint(color=SELECTED_COLOR)),
-            cv.Rect(left, top, BUBBLE_W, BUBBLE_H, border_radius=6, paint=ft.Paint(color=ft.Colors.GREY_900)),
-            cv.Rect(left, top, BUBBLE_W, BUBBLE_H, border_radius=6,
+        best = index in self.bests
+        h = BUBBLE_H + (BEST_EXTRA if best else 0)
+        left, top = bubble_position(x, y, BUBBLE_W, h, *self.view)
+        shapes = [
+            cv.Circle(x, y, 4.5, paint=ft.Paint(color=SELECTED_COLOR)),  # Dentro il cerchio ambra, se c'è
+            cv.Rect(left, top, BUBBLE_W, h, border_radius=6, paint=ft.Paint(color=ft.Colors.GREY_900)),
+            cv.Rect(left, top, BUBBLE_W, h, border_radius=6,
                     paint=ft.Paint(color=SELECTED_COLOR, stroke_width=1, style=ft.PaintingStyle.STROKE)),
             cv.Text(left + BUBBLE_W / 2, top + 5, f"{short_date(game)} {game.opponent_text}{week}",
                     style=ft.TextStyle(size=11, color=ft.Colors.GREY_300), alignment=ft.Alignment.TOP_CENTER),
@@ -154,6 +162,10 @@ class FptsChart(ft.Stack):
                     style=ft.TextStyle(size=12, color=SELECTED_COLOR, weight=ft.FontWeight.BOLD),
                     alignment=ft.Alignment.TOP_CENTER),
         ]
+        if best:
+            shapes.append(cv.Text(left + BUBBLE_W / 2, top + 36, f"conta per G{game.gameweek}",
+                                  style=ft.TextStyle(size=11, color=BEST_COLOR), alignment=ft.Alignment.TOP_CENTER))
+        return shapes
 
 
 def legend() -> ft.Column:
@@ -163,6 +175,8 @@ def legend() -> ft.Column:
             ft.Text("FP partita", size=11, color="grey"),
             ft.Container(width=16, height=3, bgcolor=AVERAGE_COLOR),
             ft.Text(f"media ultime {MOVING_WINDOW}", size=11, color="grey"),
+            ft.Container(width=10, height=10, border_radius=5, border=ft.Border.all(1.5, BEST_COLOR)),
+            ft.Text("conta per la giornata", size=11, color="grey"),
             ft.Text("G = giornata", size=11, color="grey"),
         ], spacing=6, wrap=True),
         ft.Text("Tocca un punto per i dettagli; con tante partite il grafico scorre di lato", size=11,

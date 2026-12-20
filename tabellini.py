@@ -238,6 +238,15 @@ def gameweek_spans(gameweeks: list[int | None]) -> list[GameweekSpan]:
     return spans
 
 
+def gameweek_bests(values: list[float], spans: list[GameweekSpan]) -> set[int]:
+    """
+    Indici delle partite che contano per la giornata: come nel cron, a un giocatore resta la partita migliore
+    della giornata (a pari punteggio la prima). Le partite fuori giornata non contano.
+    """
+    return {max(range(s.first, s.last + 1), key=lambda i: (values[i], -i))
+            for s in spans if s.gameweek is not None}
+
+
 def nearest_index(xs: list[float], x: float) -> int | None:
     """Indice del punto più vicino in orizzontale a x (il tocco sul grafico); None senza punti."""
     if not xs:
