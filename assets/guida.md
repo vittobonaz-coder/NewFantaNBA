@@ -103,8 +103,8 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
     per le azioni: **Tabellini** o **Offerta**;
   - *Mercato*: le offerte di scambio (vedi la sezione Mercato).
 - **Impostazioni:** *Gestione Profilo* (nome utente, password, nome della squadra, uscita) e questa *Guida*.
-- **Tabellini:** le statistiche di ogni partita della stagione di un giocatore, raggruppate per giornata
-  (dalla più recente). In alto le medie, l'FP medio in casa e in trasferta, il **punteggio di giornata** medio (la partita migliore di ogni giornata conclusa, anche diviso per numero di partite nella giornata) e il grafico dell'FP partita per
+- **Tabellini:** le statistiche di ogni partita della stagione di un giocatore, in due pagine. *Partite*: la tabella
+  delle partite raggruppate per giornata (dalla più recente), con l'intestazione ferma. *Riepilogo*: le medie, l'FP medio in casa e in trasferta, il **punteggio di giornata** medio (la partita migliore di ogni giornata conclusa, anche diviso per numero di partite nella giornata) e il grafico dell'FP partita per
   partita (divisori e etichette G1, G2… per le giornate; tocca un punto per data, avversario e FP esatto; con tante partite il grafico scorre di lato), con la linea della media delle ultime 5 partite; il cerchio ambra segna in ogni giornata la partita migliore, quella che conta per il punteggio di giornata. **DNP** = partita della sua squadra in cui non è
   sceso in campo. *Tutte le colonne* aggiunge risultato, rubate, stoppate, palle perse, tiri e +/-.
   L'FP usa i pesi di punteggio attuali: nelle giornate 1-7 può differire da quello usato allora.

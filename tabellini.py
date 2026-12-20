@@ -36,7 +36,7 @@ COLUMNS: list[StatColumn] = [
     StatColumn("pts", "PTS", 34, base=True),
     StatColumn("reb", "REB", 34, base=True),
     StatColumn("ast", "AST", 34, base=True),
-    StatColumn("res", "RIS", 64),
+    StatColumn("res", "RIS", 78),
     StatColumn("stl", "STL", 32),
     StatColumn("blk", "BLK", 32),
     StatColumn("tov", "TOV", 32),

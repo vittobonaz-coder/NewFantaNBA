@@ -2,8 +2,9 @@
 Schermata Tabellini: le statistiche di ogni partita della stagione di un giocatore, a tutto schermo sopra la
 dashboard (MainDashboard.open_box_scores in ui_court.py). Si apre dal menu del nome nella tabella Giocatori e dal
 pulsante "Tabellini" nel dettaglio della card; la freccia (o Indietro su Android) riporta dove si era.
-Dall'alto: medie della stagione e casa/trasferta, punteggio di giornata (in tutto e per numero di partite), grafico dell'FP partita per partita con la media mobile,
-tabella delle partite raggruppate per giornata (dalla più recente), con "Tutte le colonne".
+Due pagine (tab). Riepilogo: medie della stagione e casa/trasferta, punteggio di giornata (in tutto e per numero
+di partite) e grafico dell'FP partita per partita con la media mobile. Partite: tabella delle partite per giornata
+(dalla più recente) con l'intestazione ferma e "Tutte le colonne".
 I dati e i calcoli sono in tabellini.py.
 """
 from __future__ import annotations
@@ -20,7 +21,9 @@ from tabellini import (COLUMNS, MOVING_WINDOW, GameLine, PlayerGamesStore, bubbl
 
 # Qui e non da ui_court: ui_court importa questo modulo (niente import circolari)
 WEEKDAYS_IT = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"]
-DATE_WIDTH, OPP_WIDTH = 66, 54
+# Data senza giorno della settimana (c'è nel fumetto del grafico): col testo ingrandito di Android "Sab 19/12"
+# non stava nella colonna. Larghezze con margine per la dimensione carattere del sistema
+DATE_WIDTH, OPP_WIDTH = 48, 56
 CELL_PAD = 4
 DIVIDER = ft.BorderSide(1, "#333333")  # Come la griglia della tabella Giocatori
 CHART_HEIGHT = 190
@@ -184,6 +187,12 @@ def legend() -> ft.Column:
     ], spacing=2)
 
 
+def table_width(all_columns: bool) -> float:
+    """Larghezza della tabella delle partite (celle a larghezza fissa più i margini interni)."""
+    widths = [DATE_WIDTH, OPP_WIDTH] + [c.width for c in COLUMNS if all_columns or c.base]
+    return sum(w + 2 * CELL_PAD for w in widths) + 2
+
+
 def section_title(text: str, first: bool = False) -> ft.Container:
     """Titolo di sezione: più grande del testo e staccato dalla sezione sopra."""
     return ft.Container(ft.Text(text, size=15, weight=ft.FontWeight.BOLD),
@@ -236,7 +245,19 @@ class BoxScoresView(ft.Column):
             self.body.content = self._build(games)
         self.update()
 
-    def _build(self, games: list[GameLine]) -> ft.ListView:
+    def _build(self, games: list[GameLine]) -> ft.Tabs:
+        """Due pagine: Riepilogo (medie, punteggio di giornata, grafico) e Partite (tabella, intestazione ferma)."""
+        self.pages = [self._summary_page(games), self._games_page(games)]
+        self.page_area = ft.Container(self.pages[0], expand=True)
+        # Solo TabBar, niente TabBarView: lo scorrimento laterale tra pagine litigherebbe con grafico e tabella
+        return ft.Tabs(length=2, selected_index=0, expand=True, on_change=self.handle_page, content=ft.Column([
+            ft.TabBar(tabs=[ft.Tab(label="Riepilogo"), ft.Tab(label="Partite")],
+                      label_color=ft.Colors.ORANGE, unselected_label_color=ft.Colors.GREY,
+                      indicator_color=ft.Colors.ORANGE),
+            self.page_area,
+        ], expand=True, spacing=6))
+
+    def _summary_page(self, games: list[GameLine]) -> ft.ListView:
         summary = summarize(games)
         avg = summary.averages
         self.subtitle.value += f" · {summary.played} partite" + (f" · {summary.dnp} DNP" if summary.dnp else "")
@@ -244,28 +265,42 @@ class BoxScoresView(ft.Column):
                               (("pts", "punti"), ("reb", "rimbalzi"), ("ast", "assist"), ("min", "minuti"))
                               if k in avg)
         played = [g for g in games if not g.dnp and g.fpts is not None]
-        header = [
+        controls: list[ft.Control] = [
             section_title("Medie a partita (partite giocate)", first=True),
             ft.Row([ft.Text(f"{avg['fpts']:.1f} FP" if "fpts" in avg else "- FP", size=16, weight="bold",
                             color="amber"),
                     ft.Text(averages, size=13)], spacing=10, wrap=True),
             ft.Text(f"FP medio in casa {summary.home.text} · in trasferta {summary.away.text}", size=12,
                     color="grey"),
+            ft.Text("Con poche partite le differenze tra casa e trasferta possono essere dovute al caso.", size=11,
+                    color="grey"),
             *self._gameweek_section(games, avg.get("fpts")),
-            section_title("FP partita per partita"),
         ]
-        chart = [legend(), FptsChart(played)] if played else []
+        if played:
+            controls += [section_title("FP partita per partita"), legend(), FptsChart(played)]
+        return ft.ListView(controls, expand=True, spacing=8, padding=ft.Padding.only(left=8, right=8, bottom=16))
+
+    def _games_page(self, games: list[GameLine]) -> ft.Column:
+        """
+        Tabella delle partite come la tabella Giocatori: l'intestazione sta fuori dalla lista che scorre in
+        verticale (resta ferma), tutto insieme scorre in orizzontale.
+        """
         toggle = ft.Checkbox(label="Tutte le colonne", value=False, on_change=self.handle_toggle)
-        table = ft.Row([self._table(games)], scroll=ft.ScrollMode.AUTO)  # Scorre in orizzontale
-        notes = ft.Text(
-            "FP con i pesi di punteggio attuali: nelle giornate 1-7 può differire da quello usato allora. "
-            "Con poche partite le differenze tra casa e trasferta possono essere dovute al caso.",
-            size=11, color="grey")
-        if not played:
-            header.pop()  # Niente grafico: via anche il suo titolo
-        return ft.ListView(header + chart + [section_title("Partite per giornata"), toggle, table, notes],
-                           expand=True, spacing=8,
-                           padding=ft.Padding.only(left=8, right=8, bottom=16))
+        rows = self._table_rows(games)
+        rows.append(ft.Container(ft.Text(
+            "FP con i pesi di punteggio attuali: nelle giornate 1-7 può differire da quello usato allora.",
+            size=11, color="grey"), padding=ft.Padding.only(left=CELL_PAD, top=10, right=CELL_PAD)))
+        self.table_box = ft.Column([self._header_row(), ft.ListView(rows, expand=True)],
+                                   width=table_width(False), spacing=0)
+        return ft.Column([
+            toggle,
+            ft.Row([self.table_box], scroll=ft.ScrollMode.AUTO, expand=True,
+                   vertical_alignment=ft.CrossAxisAlignment.STRETCH),
+        ], expand=True, spacing=4)
+
+    async def handle_page(self, e) -> None:
+        self.page_area.content = self.pages[int(e.data)]
+        self.page_area.update()
 
     def _gameweek_section(self, games: list[GameLine], per_game: float | None) -> list[ft.Control]:
         """Punteggio di giornata (la partita migliore): media, scarto dalla media a partita e per numero di partite."""
@@ -292,19 +327,21 @@ class BoxScoresView(ft.Column):
             ft.Text("Con poche giornate per riga le medie dipendono molto dal caso.", size=11, color="grey"),
         ]
 
-    def _table(self, games: list[GameLine]) -> ft.Column:
+    def _header_row(self) -> ft.Container:
+        return self._row([("DATA", DATE_WIDTH, None), ("AVV", OPP_WIDTH, None)],
+                         [(c, c.label) for c in COLUMNS], size=11, color="grey", header=True)
+
+    def _table_rows(self, games: list[GameLine]) -> list[ft.Control]:
         """Griglia con divisori di righe e colonne; una riga per partita sotto il titolo della giornata."""
-        rows: list[ft.Control] = [self._row(
-            [("DATA", DATE_WIDTH, None), ("AVV", OPP_WIDTH, None)],
-            [(c, c.label) for c in COLUMNS], size=11, color="grey", header=True)]
+        rows: list[ft.Control] = []
         for group in group_by_gameweek(games):
             rows.append(ft.Container(ft.Text(group.title, size=13, weight="bold", color="amber"),
                                      padding=ft.Padding.only(left=CELL_PAD, top=10, bottom=2)))
             for g in group.games:
                 rows.append(self._row(
-                    [(short_date(g), DATE_WIDTH, "grey"), (g.opponent_text, OPP_WIDTH, None)],
+                    [(f"{g.day:%d/%m}", DATE_WIDTH, "grey"), (g.opponent_text, OPP_WIDTH, None)],
                     [(c, g.text(c)) for c in COLUMNS], size=13, dnp=g.dnp))
-        return ft.Column(rows, spacing=0)
+        return rows
 
     def _row(self, fixed: list[tuple[str, int, str | None]], cells: list[tuple], size: int,
              color: str | None = None, header: bool = False, dnp: bool = False) -> ft.Container:
@@ -335,6 +372,7 @@ class BoxScoresView(ft.Column):
         """Mostra o nasconde le colonne in più: si cambia solo la visibilità, niente controlli nuovi."""
         for cell in self.extra_cells:
             cell.visible = bool(e.control.value)
+        self.table_box.width = table_width(bool(e.control.value))
         self.update()
 
     async def handle_retry(self, e) -> None:

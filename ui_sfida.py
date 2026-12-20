@@ -84,8 +84,10 @@ class MatchupView(ft.Column):
         self.matchup_slot.content = ft.Tabs(
             length=len(self.matchups), selected_index=self.index, on_change=self.handle_matchup_change,
             content=ft.TabBar(
-                scrollable=False,  # In Flet 0.82 è True di default: così le sfide si dividono la larghezza
-                label_padding=ft.Padding.symmetric(horizontal=2),
+                # Ogni tab larga quanto i suoi nomi (su una riga): se non ci stanno tutte si scorrono di lato;
+                # divise in parti uguali, un nome lungo ("The Charlatans") andava a capo e si tagliava
+                scrollable=True, tab_alignment=ft.TabAlignment.CENTER,
+                label_padding=ft.Padding.symmetric(horizontal=10),
                 label_text_style=ft.TextStyle(size=12, weight=ft.FontWeight.BOLD),
                 unselected_label_text_style=ft.TextStyle(size=11),
                 label_color=ft.Colors.AMBER, unselected_label_color=ft.Colors.GREY,
@@ -96,9 +98,9 @@ class MatchupView(ft.Column):
     def _matchup_label(matchup: Matchup) -> ft.Column:
         """Casa, "vs" piccolo e grigio, trasferta: i nomi prendono colore e dimensione dalla TabBar."""
         return ft.Column([
-            ft.Text(matchup.home, text_align=ft.TextAlign.CENTER),
+            ft.Text(matchup.home, text_align=ft.TextAlign.CENTER, no_wrap=True),
             ft.Text("vs", size=9, color=ft.Colors.GREY_600, weight=ft.FontWeight.NORMAL),
-            ft.Text(matchup.away, text_align=ft.TextAlign.CENTER),
+            ft.Text(matchup.away, text_align=ft.TextAlign.CENTER, no_wrap=True),
         ], spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER)
 
     def _build_scoreboard(self) -> None:
@@ -117,8 +119,9 @@ class MatchupView(ft.Column):
 
         self.scoreboard.content = ft.Row([
             team_button(matchup.home, 0, ft.TextAlign.RIGHT),
-            ft.Container(content=ft.Text(matchup.score_text, weight="bold", color="amber", size=15, no_wrap=True),
-                         width=115, alignment=ft.alignment.Alignment.CENTER),
+            # Larghezza del testo, non fissa: col carattere ingrandito di Android 115 px non bastavano
+            ft.Container(content=ft.Text(matchup.score_text, weight="bold", color="amber", size=13, no_wrap=True),
+                         padding=ft.Padding.symmetric(horizontal=2), alignment=ft.alignment.Alignment.CENTER),
             team_button(matchup.away, 1, ft.TextAlign.LEFT),
         ], spacing=4)
 

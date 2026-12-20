@@ -244,12 +244,12 @@ class PlayerCard(ft.Container):
                 result = "Rinviata"
             else:
                 result = g.get("time") or "-"
-            # Larghezze per stare nel popup di un telefono stretto (~245 dp utili). Una partita in corso non ha
-            # punteggio: il risultato prende anche lo spazio della colonna punteggi
+            # Larghezze per stare nel popup di un telefono stretto (~245 dp utili) anche col carattere ingrandito
+            # di Android: data senza giorno della settimana, margine per i punteggi a 2 decimali. Una partita in
+            # corso non ha punteggio: il risultato prende anche lo spazio della colonna punteggi
             live = g["status"] == "in_progress"
             return ft.Row([
-                ft.Text(f"{WEEKDAYS_IT[day.weekday()][:3]} {day:%d/%m}", size=13, color="grey", width=67,
-                        no_wrap=True),
+                ft.Text(f"{day:%d/%m}", size=13, color="grey", width=42, no_wrap=True),
                 ft.Text(f"{'vs' if g['home'] else '@'} {g['opponent']}", size=13, weight="bold", width=50,
                         no_wrap=True),
                 ft.Text(result, size=13, width=112 if live else 68, no_wrap=True),
