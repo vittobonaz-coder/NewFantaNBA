@@ -86,7 +86,8 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
     parentesi e non conta.
   - Il badge **OUT** (rosso) o **DTD** (giallo, "day-to-day": in dubbio) indica un infortunio.
   - **Tocca una card** per vedere le partite della giornata: risultato, orario e punteggio di ogni partita.
-    In ambra la partita migliore, quella che conta. **N.G.** = non ha giocato.
+    In ambra la partita migliore, quella che conta. **N.G.** = non ha giocato. Il pulsante **Tabellini** apre
+    le statistiche di ogni partita della stagione (vedi *Tabellini* qui sotto).
   - Quando i cambi sono aperti: scegli il **modulo** dal menu e usa il pulsante in alto a sinistra della card per
     scambiare due giocatori. Poi premi **Salva** (o **Annulla** per tornare all'ultimo salvataggio).
 - **Calendario:**
@@ -98,9 +99,15 @@ Ogni giocatore prende un **fanta-punteggio** per ogni partita NBA, calcolato dal
 - **Classifica:** la classifica del campionato.
 - **Ricerca:**
   - *Giocatori*: tutti i giocatori NBA con le statistiche della stagione. Tocca un'intestazione per
-    ordinare, usa i filtri per nome, ruolo e free agent. Il pulsante **?** spiega le colonne;
+    ordinare, usa i filtri per nome, ruolo e free agent. Il pulsante **?** spiega le colonne. Tocca un nome
+    per le azioni: **Tabellini** o **Offerta**;
   - *Mercato*: le offerte di scambio (vedi la sezione Mercato).
 - **Impostazioni:** *Gestione Profilo* (nome utente, password, nome della squadra, uscita) e questa *Guida*.
+- **Tabellini:** le statistiche di ogni partita della stagione di un giocatore, raggruppate per giornata
+  (dalla più recente). In alto le medie, l'FP medio in casa e in trasferta e il grafico dell'FP partita per
+  partita, con la linea della media delle ultime 5 partite. **DNP** = partita della sua squadra in cui non è
+  sceso in campo. *Tutte le colonne* aggiunge risultato, rubate, stoppate, palle perse, tiri e +/-.
+  L'FP usa i pesi di punteggio attuali: nelle giornate 1-7 può differire da quello usato allora.
 
 ## Mercato
 

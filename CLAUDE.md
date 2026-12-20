@@ -10,6 +10,7 @@ App per gestire un campionato privato di fantabasket NBA: una decina di squadre 
   - `mercato.py` (dati e RPC del mercato, testabile senza UI) e `ui_mercato.py` (schermata Mercato, sotto-tab di Ricerca, accanto a Giocatori).
   - `giocatori.py` (tabella Giocatori: dati, filtri, ordinamento, cache) e `ui_giocatori.py` (sotto-tab Giocatori); `statistiche.py` (tabellini -> `player_stats`, usato dal cron) e `carica_statistiche.py` (recupero della stagione).
   - `sfide.py` (formazioni delle due squadre di una sfida: cache per la giornata in corso, RPC `gameweek_lineups` per le passate, navigazione tra giornate e sfide con `LeagueRounds`, testabile senza UI) e `ui_sfida.py` (schermata della sfida, aperta toccando una sfida nel Calendario Lega: tab delle giornate e delle sfide, squadra scelta dal risultato).
+  - `tabellini.py` (statistiche per partita di un giocatore: RPC `player_games`, gruppi per giornata, medie, media mobile, coordinate del grafico; testabile senza UI) e `ui_tabellini.py` (schermata Tabellini a tutto schermo, `MainDashboard.open_box_scores`, aperta dal menu della tabella Giocatori e dal dettaglio della card; grafico disegnato con `flet.canvas`, senza dipendenze).
   - `fanta_obj.py`: modelli (Team, Player).
   - `time_manager.py`: giornate e scadenze dei cambi.
 - **Versione web:** `main.py` (FastAPI + uvicorn) è il punto d'ingresso su Render, piano Free con 0,1 CPU, che si addormenta dopo 15 minuti. Render pubblica da `main`.

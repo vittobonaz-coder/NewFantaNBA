@@ -1,0 +1,239 @@
+"""
+Dati della schermata Tabellini (ui_tabellini.py): le statistiche di ogni partita della stagione di un giocatore,
+aperta dalla tabella Giocatori e dal dettaglio della card.
+
+- RPC player_games(p_player_id) (sql/2026-12_tabellini_giocatore.sql): partite giocate e DNP in ordine
+  cronologico; in memoria fino al prossimo aggiornamento dei dati dell'app, come i punteggi per partita.
+- Qui anche i calcoli della schermata: gruppi per giornata, medie, casa/trasferta, media mobile e
+  coordinate del grafico. Nessuna interfaccia: la logica si prova senza Flet (tests/test_tabellini.py).
+"""
+from __future__ import annotations
+
+import logging
+import threading
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any, Callable
+
+log = logging.getLogger(__name__)
+
+RpcCall = Callable[[str, dict[str, Any]], Any]
+
+MOVING_WINDOW = 5  # Partite della media mobile (la partita stessa e le 4 precedenti)
+
+
+@dataclass(frozen=True)
+class StatColumn:
+    """Colonna della tabella: chiave nei dati, intestazione, larghezza; base = visibile senza "Tutte le colonne"."""
+    key: str
+    label: str
+    width: int
+    base: bool = False
+
+
+COLUMNS: list[StatColumn] = [
+    StatColumn("min", "MIN", 34, base=True),
+    StatColumn("pts", "PTS", 34, base=True),
+    StatColumn("reb", "REB", 34, base=True),
+    StatColumn("ast", "AST", 34, base=True),
+    StatColumn("res", "RIS", 64),
+    StatColumn("stl", "STL", 32),
+    StatColumn("blk", "BLK", 32),
+    StatColumn("tov", "TOV", 32),
+    StatColumn("fg", "FG", 48),
+    StatColumn("fg3", "3P", 44),
+    StatColumn("ft", "TL", 44),
+    StatColumn("pm", "+/-", 36),
+    StatColumn("fpts", "FP", 44, base=True),
+]
+
+# Tiri: "realizzati/tentati" da due colonne dei dati
+_SHOTS = {"fg": ("fgm", "fga"), "fg3": ("fg3m", "fg3a"), "ft": ("ftm", "fta")}
+
+
+@dataclass(frozen=True)
+class GameLine:
+    """Una partita della stagione del giocatore (giocata o DNP)."""
+    gameweek: int | None
+    day: date
+    team: str
+    home: bool
+    opponent: str
+    own_score: int | None
+    opp_score: int | None
+    dnp: bool
+    stats: dict[str, float] = field(default_factory=dict)  # min, pts, reb, ..., pm, fpts (vuoto per i DNP)
+
+    @classmethod
+    def from_json(cls, row: dict[str, Any]) -> "GameLine":
+        stats = {k: float(row[k]) for k in ("min", "pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf",
+                                             "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "pm", "fpts")
+                 if row.get(k) is not None}
+        return cls(row.get("gw"), date.fromisoformat(row["date"]), row.get("team", ""), bool(row.get("home")),
+                   row.get("opp", ""), row.get("own"), row.get("opp_score"), bool(row.get("dnp")), stats)
+
+    @property
+    def fpts(self) -> float | None:
+        return self.stats.get("fpts")
+
+    @property
+    def opponent_text(self) -> str:
+        return f"{'vs' if self.home else '@'} {self.opponent}"
+
+    @property
+    def result_text(self) -> str:
+        """"V 120-111" / "S 98-104"; vuoto senza risultato."""
+        if self.own_score is None or self.opp_score is None:
+            return ""
+        outcome = "V" if self.own_score > self.opp_score else "S"
+        return f"{outcome} {self.own_score}-{self.opp_score}"
+
+    def text(self, column: StatColumn) -> str:
+        """Valore della colonna come testo; "DNP" nella prima colonna delle partite non giocate."""
+        if column.key == "res":
+            return self.result_text
+        if self.dnp:
+            return "DNP" if column is COLUMNS[0] else ""
+        if column.key in _SHOTS:
+            made, tried = (self.stats.get(k) for k in _SHOTS[column.key])
+            return "" if made is None or tried is None else f"{made:.0f}/{tried:.0f}"
+        value = self.stats.get(column.key)
+        if value is None:
+            return ""
+        if column.key == "fpts":
+            return f"{value:.1f}"
+        if column.key == "pm":
+            return f"{value:+.0f}"
+        return f"{value:.0f}"
+
+
+def parse_games(response: Any) -> list[GameLine]:
+    """Risposta della RPC -> partite in ordine cronologico; righe non valide scartate (con log)."""
+    if not isinstance(response, dict):
+        return []
+    games = []
+    for row in response.get("games") or []:
+        try:
+            games.append(GameLine.from_json(row))
+        except (KeyError, TypeError, ValueError):
+            log.warning("Partita non valida nei tabellini: %r", row, exc_info=True)
+    return sorted(games, key=lambda g: g.day)
+
+
+@dataclass(frozen=True)
+class GameweekGroup:
+    gameweek: int | None  # None: partite fuori dalle giornate del campionato
+    games: list[GameLine]  # Dalla più recente
+
+    @property
+    def title(self) -> str:
+        return f"Giornata {self.gameweek}" if self.gameweek is not None else "Fuori giornata"
+
+
+def group_by_gameweek(games: list[GameLine]) -> list[GameweekGroup]:
+    """Partite dalla più recente, raggruppate per giornata (gruppi consecutivi, il più recente per primo)."""
+    groups: list[GameweekGroup] = []
+    for game in reversed(games):
+        if groups and groups[-1].gameweek == game.gameweek:
+            groups[-1].games.append(game)
+        else:
+            groups.append(GameweekGroup(game.gameweek, [game]))
+    return groups
+
+
+@dataclass(frozen=True)
+class Split:
+    """Media FP di un gruppo di partite giocate (es. in casa)."""
+    games: int
+    fpts: float | None
+
+    @property
+    def text(self) -> str:
+        return f"{self.fpts:.1f} FP ({self.games})" if self.fpts is not None else "-"
+
+
+@dataclass(frozen=True)
+class Summary:
+    played: int
+    dnp: int
+    averages: dict[str, float]  # Medie a partita giocata: min, pts, reb, ast, fpts
+    home: Split
+    away: Split
+
+
+def _mean(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def _split(games: list[GameLine]) -> Split:
+    return Split(len(games), _mean([g.fpts for g in games if g.fpts is not None]))
+
+
+def summarize(games: list[GameLine]) -> Summary:
+    """Medie della stagione sulle partite giocate (i DNP contano solo nel loro numero)."""
+    played = [g for g in games if not g.dnp]
+    averages = {}
+    for key in ("min", "pts", "reb", "ast", "fpts"):
+        mean = _mean([g.stats[key] for g in played if key in g.stats])
+        if mean is not None:
+            averages[key] = mean
+    return Summary(len(played), len(games) - len(played), averages,
+                   _split([g for g in played if g.home]), _split([g for g in played if not g.home]))
+
+
+def moving_average(values: list[float], window: int = MOVING_WINDOW) -> list[float]:
+    """Media della partita e delle precedenti, fino a window partite (all'inizio su quelle che ci sono)."""
+    return [sum(values[max(0, i - window + 1):i + 1]) / (i + 1 - max(0, i - window + 1))
+            for i in range(len(values))]
+
+
+def chart_points(values: list[float], width: float, height: float, top: float) -> list[tuple[float, float]]:
+    """
+    Coordinate dei punti nel grafico: x distribuite sulla larghezza (un punto solo al centro), y da 0 (in basso)
+    a top (in alto); il canvas ha l'origine in alto a sinistra.
+    """
+    if not values:
+        return []
+    step = width / (len(values) - 1) if len(values) > 1 else 0
+    x0 = 0 if len(values) > 1 else width / 2
+    top = top or 1
+    return [(x0 + i * step, height - max(0.0, min(v, top)) / top * height) for i, v in enumerate(values)]
+
+
+def chart_top(values: list[float]) -> float:
+    """Massimo dell'asse y: il valore più alto arrotondato per eccesso a 10 (almeno 10)."""
+    highest = max(values, default=0)
+    return max(10.0, -(-highest // 10) * 10)
+
+
+class PlayerGamesStore:
+    """
+    Tabellini dei giocatori, scaricati una volta e tenuti in memoria (pattern Repository: la schermata chiede
+    i dati, non sa da dove arrivano). La cache vale finché version() non cambia (ora dell'ultimo
+    aggiornamento dei dati). Senza rete o senza la RPC restituisce None e non salva nulla: si riprova dopo.
+    """
+
+    def __init__(self, rpc: RpcCall, version: Callable[[], Any]):
+        self._rpc = rpc
+        self._version = version
+        self._cache: dict[int, tuple[Any, list[GameLine]]] = {}
+        self._lock = threading.Lock()  # Sul web più sessioni condividono lo store
+
+    def get(self, player_id: int) -> list[GameLine] | None:
+        """Partite del giocatore: dalla memoria o dalla RPC (bloccante: chiamare fuori dal loop di Flet)."""
+        version = self._version()
+        with self._lock:
+            entry = self._cache.get(player_id)
+        if entry and entry[0] == version:
+            return entry[1]
+        try:
+            response = self._rpc("player_games", {"p_player_id": player_id})
+        except Exception:
+            log.warning("Tabellini del giocatore %s non scaricati", player_id, exc_info=True)
+            return None
+        if not isinstance(response, dict):
+            return None
+        games = parse_games(response)
+        with self._lock:
+            self._cache[player_id] = (version, games)
+        return games

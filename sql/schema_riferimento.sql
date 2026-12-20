@@ -438,3 +438,15 @@ CREATE TABLE public.client_usage (  -- Fase 6: chi usa cosa, una riga per utente
 --     gameweek_lineups(p_gameweek)      anon, authenticated   {gameweek, teams: [{id, name}], rows: [private.lineup_row_json],
 --                                                             lineups: {team_id: modulo}}, come la parte lineups dello
 --                                                             snapshot; null per le giornate dopo quella in corso
+
+
+-- =====================================================================================================
+-- TABELLINI DI UN GIOCATORE (sql/2026-12_tabellini_giocatore.sql)
+-- =====================================================================================================
+--   Nessuna tabella nuova: legge player_stats, nba_games e nba_players. Schermata Tabellini (tabellini.py).
+--   RPC (SECURITY DEFINER, search_path vuoto):
+--     player_games(p_player_id)         anon, authenticated   {player_id, games: [{gw, date, team, home, opp, own,
+--                                                             opp_score, dnp, min, pts, reb, oreb, dreb, ast, stl, blk,
+--                                                             tov, pf, fgm, fga, fg3m, fg3a, ftm, fta, pm, fpts}]}
+--                                                             cronologico; DNP = partite finite della sua squadra
+--                                                             senza riga in player_stats (chiavi nulle omesse)

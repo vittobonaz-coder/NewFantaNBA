@@ -1,0 +1,102 @@
+"""Test di tabellini: lettura della risposta, gruppi per giornata, medie, media mobile, grafico e cache."""
+from datetime import date
+
+import pytest
+
+from tabellini import (COLUMNS, GameLine, PlayerGamesStore, chart_points, chart_top, group_by_gameweek,
+                       moving_average, parse_games, summarize)
+
+
+def game(gw, day, home=True, fpts=40.0, dnp=False, **stats):
+    row = {"gw": gw, "date": day, "team": "DEN", "home": home, "opp": "LAL", "own": 120, "opp_score": 111,
+           "dnp": dnp}
+    if not dnp:
+        row.update({"min": 34, "pts": 25, "reb": 10, "ast": 8, "fgm": 9, "fga": 17, "pm": -3, "fpts": fpts}, **stats)
+    return row
+
+
+RESPONSE = {"player_id": 1, "games": [
+    game(7, "2026-12-05", home=False, fpts=30.0),
+    game(6, "2026-11-28", fpts=50.0),
+    game(7, "2026-12-03", dnp=True),
+    game(8, "2026-12-09", fpts=60.0),
+    {"gw": 8, "date": "non-una-data"},  # Scartata
+]}
+
+
+def col(key):
+    return next(c for c in COLUMNS if c.key == key)
+
+
+def test_parse_ordine_cronologico_e_righe_non_valide():
+    games = parse_games(RESPONSE)
+    assert [g.day for g in games] == [date(2026, 11, 28), date(2026, 12, 3), date(2026, 12, 5), date(2026, 12, 9)]
+    assert parse_games(None) == [] and parse_games({"games": None}) == []
+
+
+def test_testi_delle_colonne():
+    played, dnp = GameLine.from_json(game(6, "2026-11-28", home=False)), GameLine.from_json(game(6, "2026-11-30", dnp=True))
+    assert played.opponent_text == "@ LAL" and played.result_text == "V 120-111"
+    assert played.text(col("fg")) == "9/17" and played.text(col("pm")) == "-3" and played.text(col("fpts")) == "40.0"
+    assert played.text(col("stl")) == ""  # Dato mancante
+    assert dnp.text(COLUMNS[0]) == "DNP" and dnp.text(col("pts")) == "" and dnp.fpts is None
+
+
+def test_gruppi_per_giornata_dal_piu_recente():
+    groups = group_by_gameweek(parse_games(RESPONSE))
+    assert [g.gameweek for g in groups] == [8, 7, 6]
+    assert [g.day.day for g in groups[1].games] == [5, 3]
+    assert groups[0].title == "Giornata 8"
+    assert group_by_gameweek(parse_games({"games": [game(None, "2026-10-10")]}))[0].title == "Fuori giornata"
+
+
+def test_riepilogo_esclude_i_dnp_dalle_medie():
+    s = summarize(parse_games(RESPONSE))
+    assert (s.played, s.dnp) == (3, 1)
+    assert s.averages["fpts"] == pytest.approx((30 + 50 + 60) / 3)
+    assert (s.home.games, s.home.fpts) == (2, 55.0)
+    assert (s.away.games, s.away.fpts) == (1, 30.0)
+    assert summarize([]).home.text == "-"
+
+
+def test_media_mobile():
+    assert moving_average([10, 20, 30, 40, 50, 60], window=5) == [10, 15, 20, 25, 30, 40]
+    assert moving_average([]) == []
+
+
+def test_coordinate_del_grafico():
+    assert chart_top([0, 37.5]) == 40 and chart_top([]) == 10 and chart_top([40]) == 40
+    assert chart_points([0, 20, 40], width=100, height=50, top=40) == [(0, 50), (50, 25), (100, 0)]
+    assert chart_points([20], width=100, height=50, top=40) == [(50, 25)]  # Un punto solo: al centro
+    assert chart_points([-5], width=100, height=50, top=40) == [(50, 50)]  # Negativi sulla linea dello zero
+
+
+class FakeRpc:
+    def __init__(self, response=RESPONSE, fail=False):
+        self.calls, self.response, self.fail = 0, response, fail
+
+    def __call__(self, name, args):
+        assert name == "player_games" and args == {"p_player_id": 1}
+        self.calls += 1
+        if self.fail:
+            raise OSError("rete assente")
+        return self.response
+
+
+def test_store_una_richiesta_poi_memoria_e_nuova_versione():
+    rpc, version = FakeRpc(), ["v1"]
+    store = PlayerGamesStore(rpc, lambda: version[0])
+    assert len(store.get(1)) == 4 and len(store.get(1)) == 4 and rpc.calls == 1
+    version[0] = "v2"
+    store.get(1)
+    assert rpc.calls == 2
+
+
+@pytest.mark.parametrize("rpc", [FakeRpc(fail=True), FakeRpc(response=None)])
+def test_store_senza_rete_o_senza_funzione_nessuna_cache(rpc):
+    store = PlayerGamesStore(rpc, lambda: "v1")
+    assert store.get(1) is None and store.get(1) is None and rpc.calls == 2
+
+
+def test_colonna_risultato_anche_per_i_dnp():
+    assert GameLine.from_json(game(6, "2026-11-30", dnp=True)).text(col("res")) == "V 120-111"

@@ -34,15 +34,18 @@ class PlayersView(ft.Stack):
     load_table: restituisce la risposta della RPC (giocatori.PlayersTableStore.load, in un thread).
     load_context: colonne calcolate dalla cache locale (vedi Context). next_gw: la "prossima giornata" di NEXT.
     on_offer: async (nome) -> None, apre il Mercato con il nome; None = azione non disponibile.
+    on_box_scores: async (id, nome, sottotitolo) -> None, apre i Tabellini del giocatore; None = voce assente.
     """
 
     def __init__(self, load_table: Callable[[], dict[str, Any]], load_context: Callable[[], Context],
-                 next_gw: int | None, on_offer: Callable[[str], Awaitable[None]] | None = None):
+                 next_gw: int | None, on_offer: Callable[[str], Awaitable[None]] | None = None,
+                 on_box_scores: Callable[[int, str, str], Awaitable[None]] | None = None):
         super().__init__(expand=True)
         self.load_table = load_table
         self.load_context = load_context
         self.next_gw = next_gw
         self.on_offer = on_offer
+        self.on_box_scores = on_box_scores
         self.loaded = False
         self.lines: list[PlayerLine] = []
         self.rows: list[PlayerLine] = []   # filtrate e ordinate
@@ -164,6 +167,11 @@ class PlayersView(ft.Stack):
         if self.on_offer:
             await self.on_offer(e.control.data)
 
+    async def box_scores(self, e) -> None:
+        line: PlayerLine = e.control.data
+        if self.on_box_scores and line is not None:
+            await self.on_box_scores(line.id, line.name, f"{line.team} · {line.pos}")
+
     # --- Interfaccia ---
 
     def _visible_columns(self) -> list[Column]:
@@ -194,7 +202,8 @@ class PlayersView(ft.Stack):
         self.arrows = {}
         header = ft.Container(ft.Row([self._heading(c) for c in columns], spacing=0), border=GRID_LINE,
                               padding=ft.Padding.symmetric(horizontal=1))
-        self.pool = [PlayerRow(columns, self.widths, self.offer, self.on_offer is not None)
+        self.pool = [PlayerRow(columns, self.widths, self.offer, self.on_offer is not None,
+                               self.box_scores if self.on_box_scores else None)
                      for _ in range(PAGE_SIZE)]
         self.body = ft.ListView(expand=True, controls=[row.control for row in self.pool])
         width = sum(self.widths.get(c.key, 60) for c in columns) + 2
@@ -258,7 +267,8 @@ class PlayerRow:
     """
 
     def __init__(self, columns: list[Column], widths: dict[str, float],
-                 on_offer: Callable[[Any], Awaitable[None]], can_offer: bool):
+                 on_offer: Callable[[Any], Awaitable[None]], can_offer: bool,
+                 on_box_scores: Callable[[Any], Awaitable[None]] | None = None):
         self.columns = columns
         self.can_offer = can_offer
         self.texts: dict[str, ft.Text] = {}
@@ -272,8 +282,11 @@ class PlayerRow:
                 self.offer_text = ft.Text("Offerta")
                 self.offer_item = ft.PopupMenuItem(content=self.offer_text, icon=ft.Icons.SWAP_HORIZ,
                                                    on_click=on_offer)
-                content = ft.PopupMenuButton(content=self.name, items=[self.offer_item], tooltip="Azioni",
-                                             padding=0)
+                # Tabellini: statistiche di ogni partita (ui_tabellini), il giocatore della riga va in data
+                self.box_item = ft.PopupMenuItem(content=ft.Text("Tabellini"), icon=ft.Icons.QUERY_STATS,
+                                                 on_click=on_box_scores)
+                items = ([self.box_item] if on_box_scores else []) + [self.offer_item]
+                content = ft.PopupMenuButton(content=self.name, items=items, tooltip="Azioni", padding=0)
             else:
                 content = self.texts[c.key] = ft.Text("", size=13, max_lines=1)
             cells.append(cell_box(c, widths, content, ROW_HEIGHT))
@@ -290,6 +303,7 @@ class PlayerRow:
             self.name.color = "white" if line.free_agent else "amber"
             self.offer_text.value = "Offerta" if line.free_agent else f"Offerta (è di {line.fteam})"
             self.offer_item.data = line.name
+            self.box_item.data = line
             self.offer_item.disabled = not line.free_agent or not self.can_offer
         for c in self.columns:
             text = self.texts.get(c.key)

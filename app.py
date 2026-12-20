@@ -403,7 +403,7 @@ async def main(page: ft.Page) -> None:
     async def on_back(e):
         """
         Indietro sulla vista radice: chiude il dialog aperto; con modifiche non salvate chiede un secondo
-        Indietro; dalla schermata di una sfida torna al calendario; dagli altri tab torna a Squadra;
+        Indietro; chiude i Tabellini; dalla schermata di una sfida torna al calendario; dagli altri tab torna a Squadra;
         dalla Squadra esce come le altre app.
         """
         view = page.views[0]
@@ -413,13 +413,14 @@ async def main(page: ft.Page) -> None:
                 return
         dashboard = session["dashboard"]
         if dashboard is not None:
+            # Tabellini o schermata di una sfida aperti: si chiudono (prima dell'avviso, non si perde nulla)
+            if await dashboard.handle_back():
+                await view.confirm_pop(False)
+                return
             now = asyncio.get_running_loop().time()
             if dashboard.has_unsaved_changes() and now - session["back_armed_at"] > BACK_EXIT_WINDOW:
                 session["back_armed_at"] = now
                 snack("Formazione non salvata: premi di nuovo Indietro per uscire")
-                await view.confirm_pop(False)
-                return
-            if await dashboard.handle_back():  # Schermata di una sfida aperta: si torna al calendario
                 await view.confirm_pop(False)
                 return
             if dashboard.selected_index != 0:

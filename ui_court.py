@@ -4,6 +4,7 @@ import glob
 import json
 import asyncio
 from datetime import datetime
+from typing import Awaitable, Callable
 from fanta_obj import Player, Team, has_played, ROLE_MULTIPLIERS, LINEUP_ROLES, find_starter_assignment, infer_lineup, \
     find_auto_substitutions, STARTER_SLOTS, SIXTH_SLOT
 from time_manager import TimeManager, ITA_TZ
@@ -20,11 +21,14 @@ from ui_giocatori import PlayersView
 from punteggi_partita import GameScores, GameScoresStore, game_lines
 from sfide import LeagueRounds, Matchup, MatchupLineupsStore, can_open
 from ui_sfida import MatchupView
+from tabellini import PlayerGamesStore
+from ui_tabellini import BoxScoresView
 from guida import SCORE_TABLES, load_guide
 
 # Punteggi per partita del dettaglio giocatore: uno store per processo (dati uguali per tutti); la cache vale
 # fino al prossimo aggiornamento dei dati dell'app (ora dell'ultima sincronizzazione)
 GAME_SCORES = GameScoresStore(rest.rpc, league_cache.last_sync)
+BOX_SCORES = PlayerGamesStore(rest.rpc, league_cache.last_sync)  # Tabellini dei giocatori (ui_tabellini)
 
 
 ROLE_CONFIGS = {
@@ -47,6 +51,8 @@ class Layout:
         self.width = width or 0
         self.desktop = desktop
         self.courts: list["Court"] = []
+        # Apre i Tabellini di un giocatore (MainDashboard.open_box_scores): (id, nome, sottotitolo, al ritorno)
+        self.open_box_scores: Callable[..., Awaitable[None]] | None = None
 
     @property
     def wide(self) -> bool:
@@ -220,11 +226,13 @@ class PlayerCard(ft.Container):
         games = self.games
         return [dot(g["status"]) for g in games] + [ft.Text(f"{len(games)}G", size=9, color="grey")]
 
-    def show_games(self, scores: GameScores | None, loading: bool = False) -> ft.AlertDialog:
+    def show_games(self, scores: GameScores | None, loading: bool = False,
+                   on_box_scores: Callable[..., Awaitable[None]] | None = None) -> ft.AlertDialog:
         """
         Dettaglio aperto al tocco della card: le partite NBA del giocatore nella giornata, con risultato o orario
         e punteggio fanta grezzo di ogni partita (in evidenza la migliore, che è quella che conta).
         scores None con loading: punteggi in arrivo (Court.handle_card_click chiama poi fill_game_scores).
+        on_box_scores: apre i Tabellini (pulsante accanto a Chiudi); tornando indietro il dettaglio si riapre.
         """
         def game_row(g, score_text):
             day = datetime.strptime(g["date"], "%Y-%m-%d")
@@ -253,6 +261,13 @@ class PlayerCard(ft.Container):
         self._score_note = ft.Text("In ambra la partita migliore: è quella che conta", size=11, color="grey",
                                    visible=False)
         self._fill_score_texts(scores, loading)
+        async def open_box_scores(e):  # Coroutine function (non lambda): Flet la attende come gestore async
+            page = self.page
+            page.pop_dialog()
+            await on_box_scores(self.player.id, self.player.name,
+                                f"{self.player.team_abbreviation} · {self.player.position}",
+                                lambda: page.show_dialog(dialog))
+
         count = f"{len(games)} partit{'a' if len(games) == 1 else 'e'}"
         dialog = ft.AlertDialog(
             title=ft.Text(self.player.name, size=18, weight="bold"),
@@ -264,8 +279,11 @@ class PlayerCard(ft.Container):
                 + [self._score_note],
                 tight=True, spacing=8,
             ),
-            actions=[ft.TextButton("Chiudi", on_click=lambda _: self.page.pop_dialog())],
+            actions=([ft.TextButton("Tabellini", icon=ft.Icons.QUERY_STATS, on_click=open_box_scores)]
+                     if on_box_scores else [])
+                    + [ft.TextButton("Chiudi", on_click=lambda _: self.page.pop_dialog())],
         )
+
         self.page.show_dialog(dialog)
         return dialog
 
@@ -375,6 +393,7 @@ class Court(ft.Column):
                  past: bool = False):
         super().__init__()
         self.wide = bool(layout and layout.wide)  # Titolari e panchina affiancati (PC)
+        self.layout = layout
         if layout is not None:
             layout.courts.append(self)
         self.horizontal_alignment = "center"
@@ -621,7 +640,8 @@ class Court(ft.Column):
         """
         card: PlayerCard = e.control
         scores = GAME_SCORES.cached(self.gameweek)
-        dialog = card.show_games(scores, loading=scores is None)
+        dialog = card.show_games(scores, loading=scores is None,
+                                 on_box_scores=self.layout.open_box_scores if self.layout else None)
         if scores is None and card.games:
             scores = await asyncio.to_thread(GAME_SCORES.get, self.gameweek)
             card.fill_game_scores(dialog, scores)
@@ -1642,6 +1662,8 @@ class MainDashboard(ft.Tabs):
         self.on_change = self.handle_tab_change
         # Larghezza della pagina: campo affiancato ed etichette più grandi sul PC (apply_width a ogni resize)
         self.layout = Layout(width, desktop)
+        self.layout.open_box_scores = self.open_box_scores
+        self.box_scores_return: Callable[[], None] | None = None  # Al ritorno dai Tabellini (es. riapre il dettaglio)
 
         # Subito solo la Squadra (la prima vista). Le altre si costruiscono alla prima apertura del tab:
         # al login si spediscono al browser meno controlli.
@@ -1668,7 +1690,8 @@ class MainDashboard(ft.Tabs):
                     PlayersTableStore(league_cache.players_table_path(), rest.rpc,
                                       league_cache.read_json, league_cache.write_json).load,
                     lambda: players_context(next_gw), next_gw,
-                    on_offer=on_offer if user.get("token") else None)),
+                    on_offer=on_offer if user.get("token") else None,
+                    on_box_scores=self.open_box_scores)),
             4: lambda: SettingsView(user, team_row, on_team_renamed=self.team_view.rename_team, on_logout=on_logout),
         }
         self.lazy_containers = {i: ft.Container() for i in self.lazy_builders}
@@ -1690,7 +1713,9 @@ class MainDashboard(ft.Tabs):
             ]
         )
         self._set_label_sizes()
-        self.content = ft.Column(
+        # Livello a tutto schermo sopra tab e contenuti, per i Tabellini (open_box_scores)
+        self.box_layer = ft.Container(left=0, top=0, right=0, bottom=0, visible=False, bgcolor=ft.Colors.SURFACE)
+        tabs_area = ft.Column(
             expand=True,
             controls=[
                 self.tab_bar,
@@ -1705,6 +1730,7 @@ class MainDashboard(ft.Tabs):
                 ),
             ],
         )
+        self.content = ft.Stack([tabs_area, self.box_layer], expand=True)
 
     def _set_label_sizes(self) -> None:
         """Etichette dei tab: piccole sul telefono (5 tab in 320-360 dp), leggibili sugli schermi larghi."""
@@ -1738,8 +1764,35 @@ class MainDashboard(ft.Tabs):
         self.update()
         await self.open_tab(index)
 
+    async def open_box_scores(self, player_id: int, name: str, subtitle: str,
+                              on_return: Callable[[], None] | None = None) -> None:
+        """Tabellini del giocatore a tutto schermo; on_return al ritorno (es. riapre il dettaglio della card)."""
+        view = self.box_view = BoxScoresView(player_id, name, subtitle, BOX_SCORES, self.close_box_scores)
+        self.box_scores_return = on_return
+        self.box_layer.content = max_width(view, 900)
+        self.box_layer.visible = True
+        self.box_layer.update()
+        await view.load()
+
+    async def close_box_scores(self) -> None:
+        if not self.box_layer.visible:
+            return
+        self.box_view.closed = True
+        self.box_layer.visible = False
+        self.box_layer.content = None
+        self.box_layer.update()
+        on_return, self.box_scores_return = self.box_scores_return, None
+        if on_return is not None:
+            on_return()
+
     async def handle_back(self) -> bool:
-        """Indietro (Android): chiude la schermata di una sfida aperta. False se non c'era niente da chiudere."""
+        """
+        Indietro (Android): chiude i Tabellini o la schermata di una sfida aperta. False se non c'era niente
+        da chiudere.
+        """
+        if self.box_layer.visible:
+            await self.close_box_scores()
+            return True
         panel = self.calendar_panel
         if self.selected_index == 1 and panel is not None and panel.matchup_view is not None:
             await panel.close_matchup()
