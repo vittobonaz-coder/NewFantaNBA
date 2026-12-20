@@ -28,7 +28,7 @@ def test_parse_scores_risposte_non_valide(bad):
 def test_piu_partite_la_migliore_evidenziata():
     games = [game("2026-12-02", "ATL"), game("2026-12-04", "NYK", home=False), game("2026-12-06", "MIA")]
     lines = game_lines(games, "BOS", parse_scores(RESPONSE)[1])
-    assert [ln.label for ln in lines] == ["20.5", "31.2", "N.G."]
+    assert [ln.label for ln in lines] == ["20.50", "31.25", "N.G."]
     assert [ln.best for ln in lines] == [False, True, False]
 
 
@@ -46,7 +46,7 @@ def test_partite_non_concluse_senza_punteggio(status):
 def test_punteggio_presente_anche_se_il_calendario_e_indietro():
     # Calendario in cache ancora "in corso", ma il cron ha già salvato le statistiche
     lines = game_lines([game("2026-12-02", "ATL", status="in_progress")], "BOS", parse_scores(RESPONSE)[1])
-    assert lines[0].label == "20.5" and lines[0].best
+    assert lines[0].label == "20.50" and lines[0].best
 
 
 def test_punteggi_non_caricati_nessun_ng():

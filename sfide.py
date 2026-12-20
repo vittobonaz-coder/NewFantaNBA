@@ -43,7 +43,7 @@ class Matchup:
 
     @property
     def score_text(self) -> str:
-        return f"{self.home_score:.1f} - {self.away_score:.1f}" if self.has_scores else " vs "
+        return f"{self.home_score:.2f} - {self.away_score:.2f}" if self.has_scores else " vs "
 
 
 def can_open(gameweek: int, current_gw: int | None) -> bool:

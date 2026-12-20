@@ -34,7 +34,7 @@ MATCHUP = Matchup.from_calendar(3, {"home_team": "Alfa", "away_team": "Beta", "h
 
 
 def test_matchup_dal_calendario():
-    assert MATCHUP.score_text == "92.5 - 0.0"
+    assert MATCHUP.score_text == "92.50 - 0.00"
     future = Matchup.from_calendar(9, {"home_team": "Alfa", "away_team": "Beta"})
     assert future.score_text == " vs " and not future.has_scores
 

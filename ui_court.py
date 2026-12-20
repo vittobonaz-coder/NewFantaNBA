@@ -187,9 +187,9 @@ class PlayerCard(ft.Container):
         if not has_played(self.score):
             self.score_text.value = "-"
         elif self.role_type == "RESERVE":
-            self.score_text.value = f"({self.score:.1f})"
+            self.score_text.value = f"({self.score:.2f})"
         else:
-            self.score_text.value = f"{self.score * conf['mult']:.1f}"
+            self.score_text.value = f"{self.score * conf['mult']:.2f}"
         hint = self.sub_hints.get(p.id)
         self.hint_icon.visible = hint in ("IN", "OUT")
         if self.hint_icon.visible:
@@ -257,7 +257,7 @@ class PlayerCard(ft.Container):
 
         games = self.games
         # Colonna dei punteggi: controlli creati una volta, fill_game_scores ne cambia solo i valori
-        self._score_texts = [ft.Text("", size=13, width=38, text_align=ft.TextAlign.RIGHT) for _ in games]
+        self._score_texts = [ft.Text("", size=13, width=44, text_align=ft.TextAlign.RIGHT) for _ in games]
         self._score_note = ft.Text("In ambra la partita migliore: è quella che conta", size=11, color="grey",
                                    visible=False)
         self._fill_score_texts(scores, loading)
@@ -414,7 +414,7 @@ class Court(ft.Column):
         self.team_name_text = ft.Text(self.team.name, size=18, weight="bold", visible=not read_only)
         # Testo UI legato al campo 'score' del Team
         self.total_score_text = ft.Text(
-            f"TOTAL SCORE: {self.team.score:.1f}",
+            f"TOTAL SCORE: {self.team.score:.2f}",
             size=20, weight="bold", color="amber"
         )
         self.status_text = ft.Text("", size=12, color="grey")
@@ -688,7 +688,7 @@ class Court(ft.Column):
         new_total = self.team.calculate_total_score(ROLE_CONFIGS)
         
         # 3. Aggiorna la UI
-        self.total_score_text.value = f"TOTAL SCORE: {new_total:.1f}"
+        self.total_score_text.value = f"TOTAL SCORE: {new_total:.2f}"
     
     def change_lineup(self, e):
         """Cambio modulo"""

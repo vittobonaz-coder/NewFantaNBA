@@ -53,7 +53,7 @@ class GameLine:
     def label(self) -> str:
         """Testo della colonna punteggio: vuoto se non c'è nulla da mostrare."""
         if self.fpts is not None:
-            return f"{self.fpts:.1f}"
+            return f"{self.fpts:.2f}"
         return "N.G." if self.did_not_play else ""
 
 
