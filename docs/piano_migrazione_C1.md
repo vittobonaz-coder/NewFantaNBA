@@ -351,13 +351,19 @@ Aggiornare a fine di ogni fase: data, cosa è stato fatto, commit, cosa resta da
     `update public.app_release set latest_version = '1.0.3', updated_at = now();`; avviso alla lega; facoltativo,
     cancellare le bozze `v1.0.3-rc.1` e "Bonkest 1.0.2".
   - L'app Mac è uscita con la 1.0.3 (il file è nella release); la sua chiusura è nella voce "App per Mac" sopra.
-- **Versione 1.1.0 (20/12/2026), in prova.** Novità in `docs/novita/1.1.0.md`: tab riorganizzati (Classifica,
+- **Versione 1.1.0 (20-23/12/2026).** Novità in `docs/novita/1.1.0.md`: tab riorganizzati (Classifica,
   Ricerca), Sfida dal Calendario Lega (RPC `gameweek_lineups`), Tabellini (RPC `player_games`, con punteggio di
   giornata e cerchio sulla partita che conta), punteggi di squadre e sfide con 2 decimali. Migrazioni
   `gameweek_lineups` e `sql/2026-12_tabellini_giocatore.sql` già eseguite. Tag `v1.1.0-rc.1` su `app-nativa`
   (`f1f0c201`): workflow verde per Android, Windows e Mac, bozza pre-release su GitHub.
-  - **Da fare da te:** prova di `rc.1` su Android, Windows (e Mac, se l'amico può); poi, con il tuo OK, `main`,
-    tag `v1.1.0`, Publish e `app_release` come per la 1.0.3.
+  - `rc.1` su Android: date dei Tabellini, risultato della sfida e nomi lunghi nei tab tagliati (testo ingrandito
+    di Android, larghezze fisse). `rc.2` (`1039114a`): Tabellini in due pagine (Riepilogo, Partite con
+    intestazione ferma), date senza giorno della settimana, risultato e tab delle sfide adattati al testo, data
+    corta nel dettaglio della card. Provata da te: tutto ok.
+  - 23/12: con il tuo OK `main` portato avanti fino ad `app-nativa` (fast-forward) e tag `v1.1.0`.
+  - **Da fare da te:** Publish della bozza "Bonkest 1.1.0"; solo dopo
+    `update public.app_release set latest_version = '1.1.0', updated_at = now();` (righe android, windows e
+    macos); avviso alla lega; facoltativo, cancellare le bozze `v1.1.0-rc.1` e `rc.2`.
 
 ## Decisioni prese
 
